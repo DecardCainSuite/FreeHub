@@ -618,14 +618,35 @@ local function PendingCount()
     for id, v in pairs(pending) do if v ~= Enabled(State(id)) then n = n + 1 end end
     return n
 end
+-- names to try for "this character": on this server names have a space and UnitName("player") gives the first
+-- name only, which the game does not know as a character; each change is checked with GetAddOnInfo's reason
+local function CharNames()
+    local out, seen = {}, {}
+    local function add(n) if type(n) == "string" and n ~= "" and not seen[n] then seen[n] = true; out[#out + 1] = n end end
+    add(UnitName("player"))
+    if UnitFullName then add((UnitFullName("player"))) end
+    if GetUnitName then add(GetUnitName("player", false)) end
+    if UnitPVPName then add(UnitPVPName("player")) end
+    return out
+end
 local function ApplyPending()
     local CA = C_AddOns or {}
     local en, dis = CA.EnableAddOn or EnableAddOn, CA.DisableAddOn or DisableAddOn
+    local failed = {}
     for id, v in pairs(pending) do
-        if v ~= Enabled(State(id)) then pcall(v and en or dis, id, UnitName("player")) end
+        if v ~= Enabled(State(id)) then
+            local took = false
+            for _, who in ipairs(CharNames()) do
+                pcall(v and en or dis, id, who)
+                local _, _, _, _, reason = GetAddOnInfo(id)
+                if (reason ~= "DISABLED") == v then took = true; break end
+            end
+            if not took then failed[#failed + 1] = id end
+        end
     end
     local save = CA.SaveAddOns or SaveAddOns
     if save then pcall(save) end
+    FreeHubDB.applyFailed = #failed > 0 and failed or nil
 end
 
 local SHORT_STATE = { loaded = "loaded", disabled = "off", installed = "on reload", missing = "get it" }
@@ -1040,6 +1061,11 @@ boot:SetScript("OnEvent", function(self, event, name)
                 end,
             })
             if obj then Icon:Register("FreeHub", obj, FreeHubDB.minimap) end
+        end
+        if FreeHubDB.applyFailed then
+            print("|cffff8a3dFree Hub|r: the game did not take the change for this character: " .. table.concat(FreeHubDB.applyFailed, ", ")
+                .. ". On this server an addon cannot name a character whose name has a space; Free UI (/freeui) can change it for all your characters, or use the game's AddOns list.")
+            FreeHubDB.applyFailed = nil
         end
         -- the addons registered before PLAYER_LOGIN: apply the minimap choice now
         for _, info in pairs(registry) do if info.minimap then pcall(info.minimap, not FreeHub:ManagesMinimap()) end end
