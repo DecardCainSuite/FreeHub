@@ -21,3 +21,15 @@ local ids = {}
 for _, c in ipairs(ns.CATALOG) do ids[c.id] = true end
 for _, id in ipairs({ "FreeChat", "FreeDataBars", "FreeBags", "FreeTooltip", "FreeNameplates", "FreeThreat", "FreeQoL", "FreeAuras" }) do eq("catalogue has " .. id, ids[id], true) end
 io.write(pass .. " passed, " .. fail .. " failed\n")
+-- 1.7 sidebar tree
+pass, fail = 0, 0
+eq("short 1", ns.ShortTitle("Free Unit Frames"), "Unit Frames")
+eq("short 2", ns.ShortTitle("FreeSwing"), "Swing")
+eq("short 3", ns.ShortTitle("Free Hub"), "Hub")
+local cat = { { id = "FreeHub" }, { id = "FreeBars" }, { id = "FreeUnitFrames" }, { id = "FreeNew" }, { id = "FreeGuild" } }
+local g = ns.GroupEntries(cat, ns.GROUPS, "FreeHub")
+eq("groups", #g, 3)
+eq("ui order", g[1].list[1].id .. "," .. g[1].list[2].id, "FreeUnitFrames,FreeBars")
+eq("unknown -> tools", g[3].key .. ":" .. g[3].list[1].id, "tools:FreeNew")
+eq("hub skipped", g[2].list[1].id, "FreeGuild")
+io.write(string.format("1.7 tree: %d passed, %d failed\n", pass, fail))

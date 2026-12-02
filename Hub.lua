@@ -569,52 +569,140 @@ local function ShowPage(e)
 end
 
 -- sidebar ----------------------------------------------------------------
-local function RefreshSidebar()
-    local installed, missing = {}, {}
-    for _, e in ipairs(ns.CATALOG) do
-        if e.id ~= ADDON then
-            if State(e.id) == "missing" then missing[#missing + 1] = e else installed[#installed + 1] = e end
+-- 1.7: a compact tree that fits without scrolling: groups (click to fold), one 24-px row per addon with a small
+-- icon, the name without "Free", its state ("loaded") and a switch to turn it on or off. Switch changes wait
+-- until "Apply and reload" (a secure /reload button, ReloadUI() being protected on Forever).
+ns.GROUPS = {
+    { key = "ui",     label = "INTERFACE",     ids = { "FreeUnitFrames", "FreeBars", "FreeNameplates", "FreeChat", "FreeMinimap",
+                                                       "FreeBags", "FreeTooltip", "FreeDataBars" } },
+    { key = "combat", label = "COMBAT",        ids = { "FreeSwing", "FreeThreat", "FreeAuras" } },
+    { key = "group",  label = "GROUP & GUILD", ids = { "FreeLFG", "FreeGuild" } },
+    { key = "tools",  label = "TOOLS",         ids = { "FreeQoL", "FreeUI" } },
+}
+-- pure: entries -> groups { {key, label, list}... }; addons in no group go to the last one; empty groups dropped
+function ns.GroupEntries(catalog, groups, skip)
+    local where, out, byKey = {}, {}, {}
+    for gi, g in ipairs(groups) do
+        for oi, id in ipairs(g.ids) do where[id] = { gi, oi } end
+        out[gi] = { key = g.key, label = g.label, list = {} }
+    end
+    for _, e in ipairs(catalog) do
+        if e.id ~= skip then
+            local w = where[e.id] or { #groups, 1000 }
+            local l = out[w[1]].list
+            l[#l + 1] = { e = e, order = w[2] }
         end
     end
-    -- the list scrolls (mouse wheel) when it is taller than the room between the header and the footer
-    local TOP, ROW = -70, 50
+    local res = {}
+    for _, g in ipairs(out) do
+        table.sort(g.list, function(x, y) if x.order ~= y.order then return x.order < y.order end return x.e.id < y.e.id end)
+        if #g.list > 0 then
+            local l = {}
+            for i, it in ipairs(g.list) do l[i] = it.e end
+            res[#res + 1] = { key = g.key, label = g.label, list = l }
+        end
+    end
+    return res
+end
+-- pure: "Free Unit Frames" -> "Unit Frames", "FreeSwing" -> "Swing"
+function ns.ShortTitle(t)
+    t = t or ""
+    local s = t:gsub("^Free%s+", ""):gsub("^Free(%u)", "%1")
+    return s ~= "" and s or t
+end
+
+local pending = {}   -- [id] = true/false: wanted state, applied with the reload
+local function Enabled(st) return st == "loaded" or st == "installed" end
+local function PendingCount()
+    local n = 0
+    for id, v in pairs(pending) do if v ~= Enabled(State(id)) then n = n + 1 end end
+    return n
+end
+local function ApplyPending()
+    local CA = C_AddOns or {}
+    local en, dis = CA.EnableAddOn or EnableAddOn, CA.DisableAddOn or DisableAddOn
+    for id, v in pairs(pending) do
+        if v ~= Enabled(State(id)) then pcall(v and en or dis, id, UnitName("player")) end
+    end
+    local save = CA.SaveAddOns or SaveAddOns
+    if save then pcall(save) end
+end
+
+local SHORT_STATE = { loaded = "loaded", disabled = "off", installed = "on reload", missing = "get it" }
+local function RefreshSidebar()
+    FreeHubDB.folded = FreeHubDB.folded or {}
+    local groups = ns.GroupEntries(ns.CATALOG, ns.GROUPS, ADDON)
+    local TOP = -62
     local bottom = -((side:GetHeight() or 600) - 160)
+    -- row height: as tall as fits (20 to 26 px); the wheel still scrolls if even 20 px is too much
+    local rows, caps = 0, #groups
+    for _, g in ipairs(groups) do if not FreeHubDB.folded[g.key] then rows = rows + #g.list end end
+    local room = TOP - bottom - caps * 22 - 4
+    local ROW = math.max(20, math.min(26, math.floor(room / math.max(rows, 1))))
     local y = TOP + (side.scroll or 0)
     local function visible(top, h) return top <= TOP + 8 and top - h >= bottom end
-    local function caption(cap, text)
-        cap:ClearAllPoints(); cap:SetPoint("TOPLEFT", side, "TOPLEFT", 16, y); cap:SetText(text)
-        cap:SetShown(visible(y, 14)); y = y - 22
-    end
-    local function place(list)
-        for _, e in ipairs(list) do
-            local b = entries[e.id]
-            b:ClearAllPoints(); b:SetPoint("TOPLEFT", side, "TOPLEFT", 8, y)
-            local st = State(e.id)
-            b.icon:SetTexture(e.icon)
-            b.name:SetText(e.title)
-            local v = Version(e.id)
-            b.state:SetText(STATE_LABEL[st] .. (v and st ~= "missing" and ("  ·  " .. v) or ""))
-            b.state:SetTextColor(unpack(st == "loaded" and C.good or C.muted))
-            b.icon:SetDesaturated(st == "missing")
-            b.icon:SetAlpha(st == "missing" and 0.6 or 1)
-            local on = (current == e.id)
-            b.bg:SetVertexColor(unpack(on and C.control or C.side))
-            b.mark:SetShown(on)
-            b:SetShown(visible(y, 44))
-            y = y - ROW
+    side.caps = side.caps or {}
+    for _, c in pairs(side.caps) do c:Hide() end
+    for _, b in pairs(entries) do b:Hide() end
+    for gi, g in ipairs(groups) do
+        local cap = side.caps[g.key]
+        if not cap then
+            cap = CreateFrame("Button", nil, side); cap:SetSize(SIDE_W - 16, 20)
+            cap.arrow = Text(cap, 10, C.muted); cap.arrow:SetPoint("LEFT", 6, 0)
+            cap.text = Text(cap, 11, C.accent); cap.text:SetPoint("LEFT", 20, 0)
+            cap.count = Text(cap, 10, C.muted); cap.count:SetPoint("RIGHT", -6, 0)
+            cap:SetScript("OnClick", function() FreeHubDB.folded[g.key] = not FreeHubDB.folded[g.key] or nil; side.scroll = 0; RefreshSidebar() end)
+            side.caps[g.key] = cap
         end
-        y = y - 8
+        local folded = FreeHubDB.folded[g.key]
+        cap:ClearAllPoints(); cap:SetPoint("TOPLEFT", side, "TOPLEFT", 8, y)
+        cap.arrow:SetText(folded and ">" or "v"); cap.text:SetText(g.label)
+        local on = 0
+        for _, e in ipairs(g.list) do if State(e.id) == "loaded" then on = on + 1 end end
+        cap.count:SetText(on .. "/" .. #g.list)
+        cap:SetShown(visible(y, 18)); y = y - 22
+        if not folded then
+            for _, e in ipairs(g.list) do
+                local b = entries[e.id]
+                if b then
+                    b:SetHeight(ROW - 2)
+                    b:ClearAllPoints(); b:SetPoint("TOPLEFT", side, "TOPLEFT", 8, y)
+                    local st = State(e.id)
+                    local want = pending[e.id]
+                    if want == nil then want = Enabled(st) end
+                    b.icon:SetTexture(e.icon)
+                    local isz = math.min(18, ROW - 6); b.icon:SetSize(isz, isz)
+                    b.name:SetText(ns.ShortTitle(e.title))
+                    local changed = st ~= "missing" and want ~= Enabled(st)
+                    b.state:SetText(changed and (want and "on reload" or "off on reload") or SHORT_STATE[st])
+                    b.state:SetTextColor(unpack(changed and C.accent or (st == "loaded" and C.good or C.muted)))
+                    b.icon:SetDesaturated(st == "missing" or not want)
+                    b.icon:SetAlpha(st == "missing" and 0.5 or 1)
+                    b.name:SetTextColor(unpack((st == "missing" or not want) and C.muted or C.text))
+                    b.sw:SetShown(st ~= "missing")
+                    b.sw.paint(want)
+                    local sel = (current == e.id)
+                    b.bg:SetVertexColor(unpack(sel and C.control or C.side))
+                    b.mark:SetShown(sel)
+                    b:SetShown(visible(y, ROW - 2))
+                    y = y - ROW
+                end
+            end
+        end
+        y = y - 2
     end
-    caption(side.capInstalled, "INSTALLED")
-    if #installed == 0 then side.none:SetPoint("TOPLEFT", side, "TOPLEFT", 16, y); side.none:Show(); y = y - 30 else side.none:Hide() end
-    place(installed)
-    side.capMissing:SetShown(#missing > 0)
-    if #missing > 0 then caption(side.capMissing, "NOT INSTALLED"); place(missing) end
-    -- how far the list can scroll
+    -- apply bar: shown while switches differ from the game's state
+    local n = PendingCount()
+    if side.apply then
+        side.apply:SetShown(n > 0); side.apply.label:SetText("Apply " .. n .. " change" .. (n > 1 and "s" or "") .. " and reload")
+        if side.applySecure and not InCombatLockdown() then side.applySecure:SetShown(n > 0) end
+        if side.setupBtn then side.setupBtn:SetShown(n == 0) end
+    end
     local total = (TOP + (side.scroll or 0)) - y
     side.maxScroll = math.max(0, total - (TOP - bottom) + 8)
     if (side.scroll or 0) > side.maxScroll then side.scroll = side.maxScroll; return RefreshSidebar() end
 end
+ns.RefreshSidebar = function() if side then RefreshSidebar() end end
 
 function Select(id, forceOptions)
     current = id
@@ -690,12 +778,31 @@ local function Build()
     side:HookScript("OnSizeChanged", function() if frame and frame:IsShown() then RefreshSidebar() end end)
     for _, e in ipairs(ns.CATALOG) do if e.id ~= ADDON then   -- Free Hub itself: the title above opens its page
         local b = CreateFrame("Button", nil, side)
-        b:SetSize(SIDE_W - 16, 44)
+        b:SetSize(SIDE_W - 16, 24)
         b.bg = Fill(b, C.side); b.bg:SetAllPoints()
         b.mark = Fill(b, C.accent, "ARTWORK"); b.mark:SetWidth(2); b.mark:SetPoint("TOPLEFT"); b.mark:SetPoint("BOTTOMLEFT")
-        b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(30, 30); b.icon:SetPoint("LEFT", 10, 0)
-        b.name = Text(b, 13, C.text); b.name:SetPoint("TOPLEFT", b.icon, "TOPRIGHT", 10, -1); b.name:SetPoint("RIGHT", -6, 0); b.name:SetWordWrap(false)
-        b.state = Text(b, 11, C.muted); b.state:SetPoint("BOTTOMLEFT", b.icon, "BOTTOMRIGHT", 10, 1)
+        b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(18, 18); b.icon:SetPoint("LEFT", 18, 0)
+        -- switch (on / off with the next reload)
+        local sw = CreateFrame("Button", nil, b); sw:SetSize(24, 12); sw:SetPoint("RIGHT", -6, 0)
+        local track = Fill(sw, C.control); track:SetAllPoints()
+        local knob = Fill(sw, C.dim, "OVERLAY"); knob:SetSize(10, 10)
+        function sw.paint(on)
+            track:SetVertexColor(unpack(on and C.accent or C.control))
+            knob:ClearAllPoints()
+            if on then knob:SetPoint("RIGHT", -1, 0); knob:SetVertexColor(unpack(C.onAccent))
+            else knob:SetPoint("LEFT", 1, 0); knob:SetVertexColor(unpack(C.dim)) end
+        end
+        sw:SetScript("OnClick", function()
+            local st = State(e.id)
+            local cur = pending[e.id]; if cur == nil then cur = Enabled(st) end
+            pending[e.id] = not cur
+            if pending[e.id] == Enabled(st) then pending[e.id] = nil end
+            RefreshSidebar()
+        end)
+        b.sw = sw
+        b.state = Text(b, 10, C.muted); b.state:SetPoint("RIGHT", sw, "LEFT", -6, 0); b.state:SetJustifyH("RIGHT")
+        b.name = Text(b, 12, C.text); b.name:SetPoint("LEFT", b.icon, "RIGHT", 7, 0); b.name:SetPoint("RIGHT", b.state, "LEFT", -4, 0)
+        b.name:SetJustifyH("LEFT"); b.name:SetWordWrap(false)
         b:SetScript("OnEnter", function(self) if current ~= e.id then self.bg:SetVertexColor(unpack(C.panel)) end end)
         b:SetScript("OnLeave", function(self) if current ~= e.id then self.bg:SetVertexColor(unpack(C.side)) end end)
         b:SetScript("OnClick", function() Select(e.id) end)
@@ -751,6 +858,11 @@ local function Build()
         if FreeHubSetup and FreeHubSetup.Show then FreeHubSetup.Show() end
     end)
     setupBtn:SetHeight(24); setupBtn:SetPoint("TOPLEFT", 12, -118)
+    side.setupBtn = setupBtn
+    local apply = Button(sf, "Apply and reload", SIDE_W - 24, true, function() end)
+    apply:SetHeight(24); apply:SetPoint("TOPLEFT", 12, -118); apply:Hide()
+    side.apply = apply
+    side.applySecure = FreeHub:ReloadOverlay(apply, ApplyPending)
 
     local function FontItems()
         local out = { { key = false, label = "Default (Arial Narrow)", path = FONT } }
