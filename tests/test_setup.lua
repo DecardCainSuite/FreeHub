@@ -29,4 +29,18 @@ eq("perfect", string.format("%.4f", S.PerfectScale(1440)), "0.5333")
 eq("pending", S.Pending(), true)
 FreeHubDB.setup = { done = true }
 eq("not pending", S.Pending(), false)
+-- screen size: parsing and fallbacks (GetPhysicalScreenSize answers nothing on WoW Forever)
+local pw, ph = S.ParseSize("5120x1440"); eq("parse w", pw, 5120); eq("parse h", ph, 1440)
+eq("parse spaced", select(2, S.ParseSize("1920 x 1080")), 1080)
+eq("parse junk", S.ParseSize("auto"), nil)
+GetPhysicalScreenSize = function() return nil end
+C_VideoOptions = nil
+CV.gxWindowedResolution = "3440x1440"
+local sw, sh, from = S.ScreenSize()
+eq("fallback cvar h", sh, 1440); eq("fallback from", from, "gxWindowedResolution")
+CV.gxWindowedResolution = nil
+GetPhysicalScreenSize = function() error("no") end
+eq("nothing -> nil", S.ScreenSize(), nil)
+GetPhysicalScreenSize = function() return 2560, 1440 end
+eq("physical first", select(2, S.ScreenSize()), 1440)
 io.write(pass .. " passed, " .. fail .. " failed\n")

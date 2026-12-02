@@ -38,6 +38,28 @@ local EnableAddOn = C_AddOns and C_AddOns.EnableAddOn or EnableAddOn
 --   minimap(show)  -> shows / hides its own minimap button (without changing its saved choice)
 local registry = {}
 FreeHub = FreeHub or {}
+
+-- ReloadUI() is protected on this client ("[Blocked] ... Reload()"). A secure macro button that runs /reload
+-- on a real click is allowed: it is laid over a normal button; pre() runs first (PreClick), once per click.
+function FreeHub:ReloadOverlay(over, pre)
+    if InCombatLockdown() then return nil end
+    local b = CreateFrame("Button", nil, over, "SecureActionButtonTemplate")
+    b:SetAllPoints(over)
+    b:SetFrameLevel(over:GetFrameLevel() + 5)
+    b:SetAttribute("type", "macro")
+    b:SetAttribute("macrotext", "/reload")
+    b:RegisterForClicks("AnyUp", "AnyDown")
+    b:SetScript("PreClick", function(self)
+        if self.ran or not pre then return end
+        self.ran = true
+        pre()
+    end)
+    b:HookScript("PostClick", function(self) C_Timer.After(1, function() self.ran = nil end) end)
+    b:SetScript("OnEnter", function() local f = over:GetScript("OnEnter"); if f then f(over) end end)
+    b:SetScript("OnLeave", function() local f = over:GetScript("OnLeave"); if f then f(over) end end)
+    b:Hide()
+    return b
+end
 FreeHub.version = 1
 
 function FreeHub:Register(id, info)
@@ -106,6 +128,39 @@ local function Version(id)
     local v = GetAddOnMetadata and GetAddOnMetadata(id, "Version")
     return v and v ~= "" and ("v" .. v) or nil
 end
+-- An installed Free addon missing from Catalog.lua still gets a sidebar entry and a page, read from its .toc:
+-- Title, Notes (or X-Free-Summary), X-Free-Category, X-Website, Media\icon. So a new addon of the suite
+-- needs no new Free Hub version. Test tools say "## X-Free-Hidden: 1" in their .toc.
+local GetNumAddOns = C_AddOns and C_AddOns.GetNumAddOns or GetNumAddOns
+local function Meta(id, key) local ok, v = pcall(GetAddOnMetadata, id, key); if ok and v and v ~= "" then return v end end
+function ns.EntryFromToc(id, meta)   -- meta(id, key) -> value; pure apart from meta
+    if type(id) ~= "string" or not id:match("^Free") or id == ADDON then return nil end
+    if (meta(id, "Author") or "") ~= "DecardCain" or meta(id, "X-Free-Hidden") then return nil end
+    local title = (meta(id, "Title") or id):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    local notes = (meta(id, "X-Free-Summary") or meta(id, "Notes") or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    local tags = {}
+    for t in (meta(id, "X-Free-Category") or ""):gmatch("[^,]+") do tags[#tags + 1] = t:match("^%s*(.-)%s*$") end
+    return { id = id, title = title, icon = "Interface\\AddOns\\" .. id .. "\\Media\\icon", author = "DecardCain",
+             summary = notes, tags = tags, url = meta(id, "X-Website") or ("https://github.com/DecardCainSuite/" .. id),
+             description = { { p = notes } }, gallery = {}, fromToc = true }
+end
+local function Discover()
+    if ns.discovered or not GetNumAddOns then return end
+    ns.discovered = true
+    local known = {}
+    for _, e in ipairs(ns.CATALOG) do known[e.id] = true end
+    local hubEntry
+    for i = #ns.CATALOG, 1, -1 do if ns.CATALOG[i].id == ADDON then hubEntry = table.remove(ns.CATALOG, i) end end
+    for i = 1, GetNumAddOns() do
+        local id = GetAddOnInfo(i)
+        if id and not known[id] then
+            local e = ns.EntryFromToc(id, Meta)
+            if e then ns.CATALOG[#ns.CATALOG + 1] = e; known[id] = true end
+        end
+    end
+    if hubEntry then ns.CATALOG[#ns.CATALOG + 1] = hubEntry end
+end
+
 local STATE_LABEL = { loaded = "Loaded", disabled = "Disabled", installed = "Not loaded", missing = "Not installed" }
 
 -- ------------------------------------------------------------ window
@@ -266,6 +321,8 @@ local function BuildPage()
     local action = Button(p, "", 150, true, function() if page.onAction then page.onAction() end end)
     action:SetPoint("TOPRIGHT", -24, -50)
     page.status, page.action = status, action
+    -- "Enable and reload": the reload part needs a secure click (see FreeHub:ReloadOverlay)
+    page.reload = FreeHub:ReloadOverlay(action, function() if page.enableId then EnableAddOn(page.enableId, UnitName("player")) end end)
 
     -- tabs
     local tabY = -116
@@ -427,9 +484,17 @@ local function BuildPage()
         status:SetText((STATE_LABEL[st] or "") .. (v and st ~= "missing" and ("  ·  " .. v) or ""))
         status:SetTextColor(unpack(st == "loaded" and C.good or C.muted))
         page.onAction = nil
+        page.enableId = nil
+        if page.reload and not InCombatLockdown() then page.reload:Hide() end
         if st == "disabled" or st == "installed" then
             action.label:SetText("Enable and reload")
-            page.onAction = function() EnableAddOn(e.id, UnitName("player")); ReloadUI() end
+            page.enableId = e.id
+            -- page.onAction = function() EnableAddOn(e.id, UnitName("player")); ReloadUI() end   -- ReloadUI is protected here
+            page.onAction = function()   -- only reached when the secure overlay could not be made (combat)
+                EnableAddOn(e.id, UnitName("player"))
+                print("|cffff8a3dFree Hub|r: enabled. Type /reload to load it.")
+            end
+            if page.reload and not InCombatLockdown() then page.reload:Show() end
             action:Show()
         elseif st == "loaded" and registry[e.id] and registry[e.id].embed then
             action.label:SetText("Open options")
@@ -511,9 +576,14 @@ local function RefreshSidebar()
             if State(e.id) == "missing" then missing[#missing + 1] = e else installed[#installed + 1] = e end
         end
     end
-    local y = -70
+    -- the list scrolls (mouse wheel) when it is taller than the room between the header and the footer
+    local TOP, ROW = -70, 50
+    local bottom = -((side:GetHeight() or 600) - 160)
+    local y = TOP + (side.scroll or 0)
+    local function visible(top, h) return top <= TOP + 8 and top - h >= bottom end
     local function caption(cap, text)
-        cap:ClearAllPoints(); cap:SetPoint("TOPLEFT", side, "TOPLEFT", 16, y); cap:SetText(text); y = y - 22
+        cap:ClearAllPoints(); cap:SetPoint("TOPLEFT", side, "TOPLEFT", 16, y); cap:SetText(text)
+        cap:SetShown(visible(y, 14)); y = y - 22
     end
     local function place(list)
         for _, e in ipairs(list) do
@@ -530,8 +600,8 @@ local function RefreshSidebar()
             local on = (current == e.id)
             b.bg:SetVertexColor(unpack(on and C.control or C.side))
             b.mark:SetShown(on)
-            b:Show()
-            y = y - 50
+            b:SetShown(visible(y, 44))
+            y = y - ROW
         end
         y = y - 8
     end
@@ -540,6 +610,10 @@ local function RefreshSidebar()
     place(installed)
     side.capMissing:SetShown(#missing > 0)
     if #missing > 0 then caption(side.capMissing, "NOT INSTALLED"); place(missing) end
+    -- how far the list can scroll
+    local total = (TOP + (side.scroll or 0)) - y
+    side.maxScroll = math.max(0, total - (TOP - bottom) + 8)
+    if (side.scroll or 0) > side.maxScroll then side.scroll = side.maxScroll; return RefreshSidebar() end
 end
 
 function Select(id, forceOptions)
@@ -607,6 +681,13 @@ local function Build()
     about:SetScript("OnEnter", function() htitle:SetTextColor(unpack(C.accent)) end)
     about:SetScript("OnLeave", function() htitle:SetTextColor(unpack(C.text)) end)
     about:SetScript("OnClick", function() Select(ADDON); RefreshSidebar() end)
+    Discover()
+    side:EnableMouseWheel(true)
+    side:SetScript("OnMouseWheel", function(_, d)
+        side.scroll = math.max(0, math.min(side.maxScroll or 0, (side.scroll or 0) - d * 50))
+        RefreshSidebar()
+    end)
+    side:HookScript("OnSizeChanged", function() if frame and frame:IsShown() then RefreshSidebar() end end)
     for _, e in ipairs(ns.CATALOG) do if e.id ~= ADDON then   -- Free Hub itself: the title above opens its page
         local b = CreateFrame("Button", nil, side)
         b:SetSize(SIDE_W - 16, 44)

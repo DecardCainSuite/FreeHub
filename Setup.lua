@@ -85,6 +85,33 @@ end
 -- interface scale: pixel perfect = 768 / physical screen height
 function S.PerfectScale(physH) return physH and physH > 0 and (768 / physH) or nil end
 
+-- "1920x1080" / "5120 x 1440" -> 1920, 1080 (pure)
+function S.ParseSize(v)
+    if type(v) ~= "string" then return nil end
+    local w, h = v:match("(%d+)%s*[xX]%s*(%d+)")
+    w, h = tonumber(w), tonumber(h)
+    if w and h and w > 0 and h > 0 then return w, h end
+end
+
+-- The screen's size in pixels, from the first source this client answers. Each call is protected:
+-- GetPhysicalScreenSize gave nothing on WoW Forever, and a maximized window leaves the resolution CVars empty.
+function S.ScreenSize()
+    local function try(f) local ok, a, b = pcall(f); if ok and tonumber(a) and tonumber(b) and a > 0 and b > 0 then return a, b end end
+    local w, h = try(function() return GetPhysicalScreenSize() end)
+    if w then return w, h, "screen" end
+    w, h = try(function() local v = C_VideoOptions.GetCurrentGameWindowSize(); return v.x, v.y end)
+    if w then return w, h, "window" end
+    for _, cv in ipairs({ "gxFullscreenResolution", "gxWindowedResolution" }) do
+        w, h = S.ParseSize(S.Current(cv))
+        if w then return w, h, cv end
+    end
+    w, h = try(function() local list = { GetScreenResolutions() }; return S.ParseSize(list[GetCurrentResolution()]) end)
+    if w then return w, h, "resolution" end
+    return nil
+end
+
+S.HEIGHTS = { 1080, 1200, 1440, 1600, 2160 }
+
 -- the changes to make, from the picks: list of { cvar, value }
 function S.Plan(state)
     local out = {}
@@ -157,8 +184,9 @@ local function DB() FreeHubDB = FreeHubDB or {}; FreeHubDB.setup = FreeHubDB.set
 local function NewState()
     local st = { general = S.Rows(S.GENERAL), nameplates = S.Rows(S.NAMEPLATES), chat = S.Rows(S.CHAT) }
     for _, list in ipairs({ st.general, st.nameplates, st.chat }) do for _, r in ipairs(list) do r.pick = not r.same end end
-    local _, physH = GetPhysicalScreenSize and GetPhysicalScreenSize()
-    st.physH = physH
+    -- local _, physH = GetPhysicalScreenSize and GetPhysicalScreenSize()   -- answers nothing on this client
+    local physW, physH, from = S.ScreenSize()
+    st.physW, st.physH, st.sizeFrom = physW, physH, from
     st.perfect = S.PerfectScale(physH)
     st.scale = "KEEP"
     st.chatLayout = "KEEP"
@@ -248,8 +276,27 @@ local function BuildSteps()
         local f = CreateFrame("Frame", nil, host); f:SetAllPoints()
         local t = Text(f, 13, C.text); t:SetPoint("TOPLEFT"); t:SetWidth(STEP_W)
         local curScale = S.Current("uiScale") or "?"
-        t:SetText(string.format("Your screen is %s pixels high. Current scale: %s%s.", tostring(state.physH or "?"), tostring(curScale),
-            S.Current("useUiScale") == "1" and "" or " (the game picks it)"))
+        local function Say()
+            local size = state.physH and ((state.physW and (state.physW .. " x ") or "") .. state.physH .. " pixels") or "not given by the game"
+            t:SetText(string.format("Your screen: %s. Current scale: %s%s.", size, tostring(curScale),
+                S.Current("useUiScale") == "1" and "" or " (the game picks it)"))
+        end
+        Say()
+        -- the game did not give the size: the player picks the height (only the height matters for the scale)
+        if not state.physH or state.sizeFrom == "manual" then
+            local hint = Text(f, 11, C.muted); hint:SetPoint("TOPLEFT", 0, -196); hint:SetWidth(STEP_W)
+            hint:SetText("Your screen height in pixels (1440 for 2560 x 1440, 3440 x 1440 or 5120 x 1440):")
+            for i, hh in ipairs(S.HEIGHTS) do
+                local b = Button(f, tostring(hh), 70, false, function()
+                    state.physH, state.physW, state.sizeFrom = hh, nil, "manual"
+                    state.perfect = S.PerfectScale(hh)
+                    if state.scale == "PERFECT" then state.scaleValue = state.perfect end
+                    S.Redraw()
+                end)
+                b:SetPoint("TOPLEFT", (i - 1) * 78, -216)
+                if state.physH == hh then b.bg:SetVertexColor(unpack(C.accent)); b.t:SetTextColor(unpack(C.onAccent)) end
+            end
+        end
         local items = { { key = "KEEP", title = "Keep mine", text = "Change nothing." } }
         if state.perfect then items[#items + 1] = { key = "PERFECT", title = string.format("Sharp: %.4f", state.perfect), text = "One interface pixel = one screen pixel. Thin borders stay crisp." } end
         items[#items + 1] = { key = "1080", title = "1080p look: 0.7111", text = "Everything a bit bigger on large screens." }
@@ -313,10 +360,18 @@ local function Go(i)
     if not steps[i].frame then steps[i].frame = steps[i].build(W.body); steps[i].frame:Show() end
     cur = i
     W.back:SetShown(i > 1)
-    W.next.t:SetText(i == #steps and "Apply & reload" or "Next")
+    W.next.t:SetText(i == #steps and (W.apply and "Apply & reload" or "Apply") or "Next")
+    if W.apply and not InCombatLockdown() then W.apply:SetShown(i == #steps) end
 end
 
-local function Finish()
+-- rebuilds the current step (after the screen height was picked by hand)
+function S.Redraw()
+    if not cur or not steps[cur] then return end
+    if steps[cur].frame then steps[cur].frame:Hide(); steps[cur].frame = nil end
+    Go(cur)
+end
+
+local function Finish(fromSecure)
     if InCombatLockdown() then print("|cffff8a3dFree Hub|r: after this fight, please.") return end
     local db = DB()
     local done, failed = S.Apply(S.Plan(state), db)
@@ -327,8 +382,11 @@ local function Finish()
     db.setup.done = true
     db.setup.pending = nil
     print(string.format("|cffff8a3dFree Hub|r: %d settings set%s.", done, failed > 0 and (", " .. failed .. " refused by the game") or ""))
-    W:Hide()
-    ReloadUI()
+    if not fromSecure then
+        W:Hide()
+        print("|cffff8a3dFree Hub|r: type /reload to finish.")
+    end
+    -- ReloadUI()   -- protected on this client: the secure "Apply & reload" button runs /reload after this
 end
 
 local function Build()
@@ -368,6 +426,8 @@ local function Build()
     W.next:SetPoint("RIGHT", -18, 0)
     W.back = Button(foot, "Back", 90, false, function() if cur > 1 then Go(cur - 1) end end)
     W.back:SetPoint("RIGHT", W.next, "LEFT", -8, 0)
+    -- last step: a secure button over "Next" applies (PreClick) then runs /reload
+    W.apply = FreeHub and FreeHub.ReloadOverlay and FreeHub:ReloadOverlay(W.next, function() Finish(true) end)
 end
 
 -- true while the wizard has not been finished or put off (other Free addons wait for it)
