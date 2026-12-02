@@ -18,3 +18,4 @@ Libs\LibFreeMedia-1.0\LibFreeMedia-1.0.lua
 Defaults.lua
 Catalog.lua
 Hub.lua
+Setup.lua

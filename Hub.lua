@@ -622,7 +622,7 @@ local function Build()
     end end
 
     -- sidebar footer: settings
-    local sf = CreateFrame("Frame", nil, side); sf:SetPoint("BOTTOMLEFT", 0, 0); sf:SetPoint("BOTTOMRIGHT", -1, 0); sf:SetHeight(124)
+    local sf = CreateFrame("Frame", nil, side); sf:SetPoint("BOTTOMLEFT", 0, 0); sf:SetPoint("BOTTOMRIGHT", -1, 0); sf:SetHeight(156)
     local sfl = Fill(sf, { 1, 1, 1, 0.06 }, "BORDER"); sfl:SetHeight(1); sfl:SetPoint("TOPLEFT"); sfl:SetPoint("TOPRIGHT")
     local function toggleRow(y, label, get, set)
         local r = CreateFrame("Button", nil, sf); r:SetSize(SIDE_W - 24, 22); r:SetPoint("TOPLEFT", 12, y)
@@ -664,6 +664,12 @@ local function Build()
     end
     sizeButton("-", -40, -1)
     sizeButton("+", -12, 1)
+    -- setup wizard (Setup.lua): scale, game settings, chat windows
+    local setupBtn = Button(sf, "Setup wizard", SIDE_W - 24, false, function()
+        frame:Hide()
+        if FreeHubSetup and FreeHubSetup.Show then FreeHubSetup.Show() end
+    end)
+    setupBtn:SetHeight(24); setupBtn:SetPoint("TOPLEFT", 12, -118)
 
     local function FontItems()
         local out = { { key = false, label = "Default (Arial Narrow)", path = FONT } }
@@ -849,4 +855,8 @@ end)
 
 SLASH_FREEHUB1 = "/free"
 SLASH_FREEHUB2 = "/freehub"
-SlashCmdList.FREEHUB = function() FreeHub:Toggle() end
+SlashCmdList.FREEHUB = function(msg)
+    msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    if msg == "setup" and FreeHubSetup and FreeHubSetup.Show then FreeHubSetup.Show() return end
+    FreeHub:Toggle()
+end

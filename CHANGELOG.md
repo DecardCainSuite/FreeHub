@@ -1,3 +1,9 @@
+## Free Hub 1.7.0 (in progress, not published)
+
+- **Setup wizard** for the whole Free suite: interface scale (sharp, pixel-perfect for your screen, or a 1080p look), the game settings most players change, the game's nameplates, and chat (with Free Chat: one window with tabs or separate windows placed for your screen). Every setting shows its current and recommended value and can be unticked; settings this client does not have are left out. Nothing changes until "Apply & reload".
+- "Restore my settings" (first page of the wizard) puts back every setting the wizard changed.
+- The wizard opens once by itself; afterwards: the new "Setup wizard" button under the Free Hub sidebar, or `/free setup`.
+
 ## Free Hub 1.6.1
 
 - Free Auras joins the catalogue: its product page (ready-made ForeverAuras packs, installed in one click) with its gallery shows even before you install it, with a link to its CurseForge page.
