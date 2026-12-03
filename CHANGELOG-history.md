@@ -2,6 +2,10 @@
 
 Newest first. Each release's notes come from `CHANGELOG.md` at the time it was published.
 
+## Free Hub 1.7.1
+
+- Free UI has its product page in the catalogue, with its gallery (modules, layout, game settings, interface scale).
+
 ## Free Hub 1.7.0
 
 - `/rl` reloads the interface, like `/reload` (unless another addon already gives `/rl`).
