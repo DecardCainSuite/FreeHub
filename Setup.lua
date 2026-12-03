@@ -1,6 +1,6 @@
 -- Free Hub - setup wizard for the whole Free suite: interface scale, the game's settings (CVars), chat windows.
 --
--- Ideas read in reference UI's installer (steps in a sidebar, recommended / optional steps, the list of settings)
+-- Ideas common to UI installers (steps in a sidebar, recommended / optional steps, the list of settings)
 -- and EllesmereUI's setup wizard (nothing is written before Finish). Our own additions:
 --   * every setting is shown with its current and its recommended value, and can be unticked;
 --   * a setting this client does not have is left out (C_CVar.GetCVarInfo answers nil);
