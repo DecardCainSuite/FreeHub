@@ -121,8 +121,12 @@ local function State(id)
     local name, _, _, loadable, reason = GetAddOnInfo(id)
     if not name or reason == "MISSING" then return "missing" end
     if IsAddOnLoaded(id) then return "loaded" end
-    if reason == "DISABLED" or not loadable then return "disabled" end
-    return "installed"
+    -- not loaded after the last reload = off for this character, even when GetAddOnInfo says "enabled": it answers
+    -- for all characters, and a per-character "off" (the game's AddOns list) is not visible to it (03/12)
+    -- if reason == "DISABLED" or not loadable then return "disabled" end
+    local lod = (C_AddOns and C_AddOns.IsAddOnLoadOnDemand) or IsAddOnLoadOnDemand
+    if lod and lod(id) and reason ~= "DISABLED" then return "installed" end
+    return "disabled"
 end
 local function Version(id)
     local v = GetAddOnMetadata and GetAddOnMetadata(id, "Version")
@@ -322,7 +326,7 @@ local function BuildPage()
     action:SetPoint("TOPRIGHT", -24, -50)
     page.status, page.action = status, action
     -- "Enable and reload": the reload part needs a secure click (see FreeHub:ReloadOverlay)
-    page.reload = FreeHub:ReloadOverlay(action, function() if page.enableId then EnableAddOn(page.enableId, UnitName("player")) end end)
+    page.reload = FreeHub:ReloadOverlay(action, function() if page.enableId then FreeHub:SetAddOn(page.enableId, true) end end)
 
     -- tabs
     local tabY = -116
@@ -491,7 +495,7 @@ local function BuildPage()
             page.enableId = e.id
             -- page.onAction = function() EnableAddOn(e.id, UnitName("player")); ReloadUI() end   -- ReloadUI is protected here
             page.onAction = function()   -- only reached when the secure overlay could not be made (combat)
-                EnableAddOn(e.id, UnitName("player"))
+                FreeHub:SetAddOn(e.id, true)
                 print("|cffff8a3dFree Hub|r: enabled. Type /reload to load it.")
             end
             if page.reload and not InCombatLockdown() then page.reload:Show() end
@@ -629,25 +633,43 @@ local function CharNames()
     if UnitPVPName then add(UnitPVPName("player")) end
     return out
 end
-local function ApplyPending()
+-- One way to switch an addon on or off, shared by the sidebar, the product pages and Free UI (03/12):
+-- for all characters (character nil), the only call this server takes. The names are tried first for clients that
+-- keep per-character entries; GetAddOnInfo cannot tell whether they took, so the result is checked after the reload.
+local function SetAddOn(id, v)
     local CA = C_AddOns or {}
-    local en, dis = CA.EnableAddOn or EnableAddOn, CA.DisableAddOn or DisableAddOn
-    local failed = {}
-    for id, v in pairs(pending) do
-        if v ~= Enabled(State(id)) then
-            local took = false
-            for _, who in ipairs(CharNames()) do
-                pcall(v and en or dis, id, who)
-                local _, _, _, _, reason = GetAddOnInfo(id)
-                if (reason ~= "DISABLED") == v then took = true; break end
-            end
-            if not took then failed[#failed + 1] = id end
-        end
-    end
+    local f = v and (CA.EnableAddOn or EnableAddOn) or (CA.DisableAddOn or DisableAddOn)
+    if not f then return false end
+    for _, who in ipairs(CharNames()) do pcall(f, id, who) end
+    return (pcall(f, id))
+end
+local function SaveStates()
+    local CA = C_AddOns or {}
     local save = CA.SaveAddOns or SaveAddOns
     if save then pcall(save) end
-    FreeHubDB.applyFailed = #failed > 0 and failed or nil
 end
+local function ApplyPending()
+    local asked = {}
+    for id, v in pairs(pending) do
+        if v ~= Enabled(State(id)) then SetAddOn(id, v); asked[id] = v end
+    end
+    SaveStates()
+    FreeHubDB.applyAsked = next(asked) and asked or nil   -- checked at the next login
+    FreeHubDB.applyFailed = nil
+end
+-- public: Free UI's "Modules" step uses the same wanted states as the sidebar, so both windows always agree
+function FreeHub:AddOnState(id) return State(id) end
+function FreeHub:WantAddOn(id)
+    local v = pending[id]; if v == nil then v = Enabled(State(id)) end
+    return v
+end
+function FreeHub:SetWantAddOn(id, v)
+    pending[id] = v and true or false
+    if pending[id] == Enabled(State(id)) then pending[id] = nil end
+    if ns.RefreshSidebar then ns.RefreshSidebar() end
+end
+function FreeHub:ApplyAddOnChanges() ApplyPending() end
+function FreeHub:SetAddOn(id, v) local ok = SetAddOn(id, v); SaveStates(); return ok end
 
 local SHORT_STATE = { loaded = "loaded", disabled = "off", installed = "on reload", missing = "get it" }
 local function RefreshSidebar()
@@ -814,11 +836,7 @@ local function Build()
             else knob:SetPoint("LEFT", 1, 0); knob:SetVertexColor(unpack(C.dim)) end
         end
         sw:SetScript("OnClick", function()
-            local st = State(e.id)
-            local cur = pending[e.id]; if cur == nil then cur = Enabled(st) end
-            pending[e.id] = not cur
-            if pending[e.id] == Enabled(st) then pending[e.id] = nil end
-            RefreshSidebar()
+            FreeHub:SetWantAddOn(e.id, not FreeHub:WantAddOn(e.id))
         end)
         b.sw = sw
         b.state = Text(b, 10, C.muted); b.state:SetPoint("RIGHT", sw, "LEFT", -6, 0); b.state:SetJustifyH("RIGHT")
@@ -1062,10 +1080,16 @@ boot:SetScript("OnEvent", function(self, event, name)
             })
             if obj then Icon:Register("FreeHub", obj, FreeHubDB.minimap) end
         end
-        if FreeHubDB.applyFailed then
-            print("|cffff8a3dFree Hub|r: the game did not take the change for this character: " .. table.concat(FreeHubDB.applyFailed, ", ")
-                .. ". On this server an addon cannot name a character whose name has a space; Free UI (/freeui) can change it for all your characters, or use the game's AddOns list.")
-            FreeHubDB.applyFailed = nil
+        FreeHubDB.applyFailed = nil
+        if FreeHubDB.applyAsked then
+            local bad = {}
+            for id, v in pairs(FreeHubDB.applyAsked) do if (IsAddOnLoaded(id) and true or false) ~= v then bad[#bad + 1] = id end end
+            if #bad > 0 then
+                table.sort(bad)
+                print("|cffff8a3dFree Hub|r: the game did not take the change for: " .. table.concat(bad, ", ")
+                    .. ". Use the game's AddOns list (character menu at the top: All characters) for these.")
+            end
+            FreeHubDB.applyAsked = nil
         end
         -- the addons registered before PLAYER_LOGIN: apply the minimap choice now
         for _, info in pairs(registry) do if info.minimap then pcall(info.minimap, not FreeHub:ManagesMinimap()) end end
