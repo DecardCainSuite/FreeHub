@@ -2,7 +2,7 @@
 
 - `/rl` reloads the interface, like `/reload` (unless another addon already gives `/rl`).
 - With Free UI installed, the setup wizard no longer opens by itself: Free UI's window (modules, layout, game settings) does the same in one go. The wizard stays in the sidebar and `/free setup`.
-- Sidebar switches turn addons on or off for all your characters (the only change this server takes), and switching an addon back on works again. An addon not loaded after the reload now shows "off" instead of "on reload". Free Hub says after the reload if the game did not take a change.
+- Sidebar switches turn addons on or off for this character only, under its full name ("First Last"), and switching an addon back on works again. The state shown is this character's own (an addon off for this character no longer shows "on reload"). Free Hub says after the reload if the game did not take a change; `/free debug` shows the name used and each addon's state.
 - **Sidebar**: a compact tree that fits without scrolling: groups (Interface, Combat, Group & guild, Tools) that fold with a click, small icons, names without "Free", the state ("loaded") and a switch per addon to turn it on or off; "Apply and reload" appears when something changed.
 - **Setup wizard** for the whole Free suite: interface scale (sharp, pixel-perfect for your screen, or a 1080p look), the game settings most players change, the game's nameplates, and chat (with Free Chat: one window with tabs or separate windows placed for your screen). Every setting shows its current and recommended value and can be unticked; settings this client does not have are left out. Nothing changes until "Apply & reload".
 - "Restore my settings" (first page of the wizard) puts back every setting the wizard changed.

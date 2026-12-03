@@ -117,6 +117,7 @@ local function Button(parent, label, width, primary, onClick)
 end
 
 -- installed / loaded / enabled state of an addon folder
+local CharName, CharEnabled   -- below: this character's full name ("First Last") and its own enable state
 local function State(id)
     local name, _, _, loadable, reason = GetAddOnInfo(id)
     if not name or reason == "MISSING" then return "missing" end
@@ -124,6 +125,8 @@ local function State(id)
     -- not loaded after the last reload = off for this character, even when GetAddOnInfo says "enabled": it answers
     -- for all characters, and a per-character "off" (the game's AddOns list) is not visible to it (03/12)
     -- if reason == "DISABLED" or not loadable then return "disabled" end
+    local mine = CharEnabled(id)   -- this character's own state: on for the next reload, not loaded yet
+    if mine ~= nil then return mine and "installed" or "disabled" end
     local lod = (C_AddOns and C_AddOns.IsAddOnLoadOnDemand) or IsAddOnLoadOnDemand
     if lod and lod(id) and reason ~= "DISABLED" then return "installed" end
     return "disabled"
@@ -633,15 +636,39 @@ local function CharNames()
     if UnitPVPName then add(UnitPVPName("player")) end
     return out
 end
+-- This character's name as the game keys its addon list (WTF\...\<First-Last>\AddOns.txt): "First Last".
+-- UnitName gives the first name only; one of the other calls gives both (seen 03/12: "Retyert Ezr").
+-- Never nil (= all characters): changing other characters is not wanted.
+function CharName()
+    local names = CharNames()
+    for _, n in ipairs(names) do if n:find(" ") then return n end end
+    for _, n in ipairs(names) do if n:find("-") then return (n:gsub("%-[^%-]*$", "")) end end   -- "Name-Realm"
+    return nil
+end
+-- true / false: this character's own state; nil when the client cannot say
+function CharEnabled(id)
+    local who = CharName()
+    if not who then return nil end
+    local CA = C_AddOns or {}
+    local ok, v
+    if CA.GetAddOnEnableState then ok, v = pcall(CA.GetAddOnEnableState, id, who)
+    elseif GetAddOnEnableState then ok, v = pcall(GetAddOnEnableState, who, id) end
+    if ok and type(v) == "number" then return v > 0 end
+    if ok and type(v) == "boolean" then return v end
+    return nil
+end
 -- One way to switch an addon on or off, shared by the sidebar, the product pages and Free UI (03/12):
--- for all characters (character nil), the only call this server takes. The names are tried first for clients that
--- keep per-character entries; GetAddOnInfo cannot tell whether they took, so the result is checked after the reload.
+-- for this character only, under its full name. Checked with the character's own state when the client gives it.
 local function SetAddOn(id, v)
     local CA = C_AddOns or {}
     local f = v and (CA.EnableAddOn or EnableAddOn) or (CA.DisableAddOn or DisableAddOn)
-    if not f then return false end
-    for _, who in ipairs(CharNames()) do pcall(f, id, who) end
-    return (pcall(f, id))
+    local who = CharName()
+    if not (f and who) then return false end
+    -- for _, who in ipairs(CharNames()) do pcall(f, id, who) end   -- the first name alone is a character that does not exist
+    -- return (pcall(f, id))   -- nil = all characters: not wanted
+    if not pcall(f, id, who) then return false end
+    local now = CharEnabled(id)
+    return now == nil or now == v
 end
 local function SaveStates()
     local CA = C_AddOns or {}
@@ -649,13 +676,16 @@ local function SaveStates()
     if save then pcall(save) end
 end
 local function ApplyPending()
-    local asked = {}
+    local asked, failed = {}, {}
     for id, v in pairs(pending) do
-        if v ~= Enabled(State(id)) then SetAddOn(id, v); asked[id] = v end
+        if v ~= Enabled(State(id)) then
+            asked[id] = v
+            if not SetAddOn(id, v) then failed[#failed + 1] = id end
+        end
     end
     SaveStates()
     FreeHubDB.applyAsked = next(asked) and asked or nil   -- checked at the next login
-    FreeHubDB.applyFailed = nil
+    FreeHubDB.applyFailed = #failed > 0 and failed or nil
 end
 -- public: Free UI's "Modules" step uses the same wanted states as the sidebar, so both windows always agree
 function FreeHub:AddOnState(id) return State(id) end
@@ -1081,13 +1111,14 @@ boot:SetScript("OnEvent", function(self, event, name)
             if obj then Icon:Register("FreeHub", obj, FreeHubDB.minimap) end
         end
         FreeHubDB.applyFailed = nil
+        FreeHubDB.charName = CharName()
         if FreeHubDB.applyAsked then
             local bad = {}
             for id, v in pairs(FreeHubDB.applyAsked) do if (IsAddOnLoaded(id) and true or false) ~= v then bad[#bad + 1] = id end end
             if #bad > 0 then
                 table.sort(bad)
-                print("|cffff8a3dFree Hub|r: the game did not take the change for: " .. table.concat(bad, ", ")
-                    .. ". Use the game's AddOns list (character menu at the top: All characters) for these.")
+                print("|cffff8a3dFree Hub|r: the game did not take the change for " .. (CharName() or "this character") .. ": "
+                    .. table.concat(bad, ", ") .. ". Use the game's AddOns list for these, and type /free debug.")
             end
             FreeHubDB.applyAsked = nil
         end
@@ -1101,6 +1132,17 @@ SLASH_FREEHUB2 = "/freehub"
 SlashCmdList.FREEHUB = function(msg)
     msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
     if msg == "setup" and FreeHubSetup and FreeHubSetup.Show then FreeHubSetup.Show() return end
+    if msg == "debug" then   -- the character name used for the addon switches, and each Free addon's state
+        local P = function(t) print("|cffff8a3dFree Hub|r: " .. t) end
+        local names = {}
+        for _, n in ipairs(CharNames()) do names[#names + 1] = "\"" .. n .. "\"" end
+        P("names: " .. table.concat(names, ", ") .. "  ->  character: " .. tostring(CharName()))
+        for _, e in ipairs(ns.CATALOG) do
+            local mine = CharEnabled(e.id)
+            P(e.id .. ": " .. State(e.id) .. ", this character: " .. (mine == nil and "?" or (mine and "on" or "off")))
+        end
+        return
+    end
     FreeHub:Toggle()
 end
 
