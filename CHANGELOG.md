@@ -1,4 +1,4 @@
-## Free Hub 1.7.0 (in progress, not published)
+## Free Hub 1.7.0
 
 - With Free UI installed, the setup wizard no longer opens by itself: Free UI's window (modules, layout, game settings) does the same in one go. The wizard stays in the sidebar and `/free setup`.
 - Sidebar switches: each change is checked with the game's own state; on this server (names with a space) the game may refuse a change for one character, and Free Hub then says so after the reload.
@@ -11,11 +11,3 @@
 - The catalogue lists the new Free addons: Free Chat, Free Data Bars, Free Bags, Free Tooltip, Free Nameplates, Free Threat and Free QoL.
 - Any other installed Free addon now shows in the sidebar with its own name, icon and summary, even before Free Hub knows about it.
 - The sidebar scrolls with the mouse wheel when the list is taller than the window.
-
-## Free Hub 1.6.1
-
-- Free Auras joins the catalogue: its product page (ready-made ForeverAuras packs, installed in one click) with its gallery shows even before you install it, with a link to its CurseForge page.
-
-## Free Hub 1.6.0
-
-- New "Menu font" setting at the bottom of the sidebar: shows the whole Free Hub window, including the options of every Free addon opened in it, in the font of your choice (each font previewed in the list), with a size offset (-3 to +3). Font previews and in-game elements keep their own fonts; an addon's options opened on their own keep Arial Narrow.
