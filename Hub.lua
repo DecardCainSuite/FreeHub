@@ -1079,3 +1079,28 @@ SlashCmdList.FREEHUB = function(msg)
     if msg == "setup" and FreeHubSetup and FreeHubSetup.Show then FreeHubSetup.Show() return end
     FreeHub:Toggle()
 end
+
+-- /rl = /reload, as ElvUI and Ace3 do (Thibault, 03/12). Only when no other addon already gives /rl (ElvUI, Ace3...).
+-- If the game ever refuses ReloadUI() from an addon here, it says so in the chat (ADDON_ACTION_BLOCKED) and the
+-- secure "Apply and reload" buttons stay the way round it.
+do
+    local taken = false
+    for key in pairs(SlashCmdList) do
+        for i = 1, 9 do
+            local v = _G["SLASH_" .. key .. i]
+            if not v then break end
+            if type(v) == "string" and v:lower() == "/rl" then taken = true end
+        end
+    end
+    if not taken then
+        SLASH_FREEHUBRELOAD1 = "/rl"
+        SlashCmdList.FREEHUBRELOAD = function() ReloadUI() end
+    end
+    local warn = CreateFrame("Frame")
+    warn:RegisterEvent("ADDON_ACTION_BLOCKED")
+    warn:SetScript("OnEvent", function(_, _, addon, fn)
+        if addon == "FreeHub" and type(fn) == "string" and fn:find("ReloadUI") then
+            print("|cffff8a3dFree Hub|r: the game refused /rl from an addon: type /reload.")
+        end
+    end)
+end
