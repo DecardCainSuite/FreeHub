@@ -1,5 +1,6 @@
 ## Free Hub 1.7.0 (in progress, not published)
 
+- With Free UI installed, the setup wizard no longer opens by itself: Free UI's window (modules, layout, game settings) does the same in one go. The wizard stays in the sidebar and `/free setup`.
 - Sidebar switches: each change is checked with the game's own state; on this server (names with a space) the game may refuse a change for one character, and Free Hub then says so after the reload.
 - **Sidebar**: a compact tree that fits without scrolling: groups (Interface, Combat, Group & guild, Tools) that fold with a click, small icons, names without "Free", the state ("loaded") and a switch per addon to turn it on or off; "Apply and reload" appears when something changed.
 - **Setup wizard** for the whole Free suite: interface scale (sharp, pixel-perfect for your screen, or a 1080p look), the game settings most players change, the game's nameplates, and chat (with Free Chat: one window with tabs or separate windows placed for your screen). Every setting shows its current and recommended value and can be unticked; settings this client does not have are left out. Nothing changes until "Apply & reload".

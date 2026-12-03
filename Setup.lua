@@ -457,7 +457,9 @@ ev:SetScript("OnEvent", function(_, event)
         return
     end
     local db = DB()
-    if not db.setup.done and not db.setup.later then
+    -- with Free UI, its own window (modules, layout, game settings) comes instead of this wizard
+    local freeUI = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("FreeUI")
+    if not freeUI and not db.setup.done and not db.setup.later then
         C_Timer.After(4, function() if not (db.setup.done or db.setup.later) then S.Show() end end)
     end
 end)
