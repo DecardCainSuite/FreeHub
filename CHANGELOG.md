@@ -1,5 +1,6 @@
 ## Free Hub 1.8.0
 
+- **Windows in combat**: the Free Hub window and the setup wizard close when a fight starts and open again when it ends, on the same page (open in a fight they could not be closed, and Escape only emptied them).
 - Catalogue: the pages of the other Free addons show their new features (Channels and Create tabs of Free LFG, Alts of Free Guild, channel list of Free Chat...).
 - **Unlock all frames** (button at the bottom of the side list, or /free unlock and /free lock): every Free addon's move mode at once: unit frames, bars, swing timers, minimap, data bar, chat edit box, threat meter. Each addon keeps its own unlock too.
 

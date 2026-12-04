@@ -390,7 +390,7 @@ local function Finish(fromSecure)
 end
 
 local function Build()
-    W = CreateFrame("Frame", "FreeHubSetupWizard", UIParent)
+    W = CreateFrame("Frame", "FreeHubSetupWizard", UIParent); do local L = LibStub and LibStub("LibFreeUI-1.0", true); if L and L.CombatGuard then L:CombatGuard(W) end end
     W:SetSize(820, 520); W:SetPoint("CENTER")
     W:SetFrameStrata("DIALOG"); W:SetToplevel(true); W:EnableMouse(true); W:SetMovable(true); W:SetClampedToScreen(true)
     W:RegisterForDrag("LeftButton"); W:SetScript("OnDragStart", W.StartMoving); W:SetScript("OnDragStop", W.StopMovingOrSizing)

@@ -836,7 +836,7 @@ function Select(id, forceOptions)
 end
 
 local function Build()
-    frame = CreateFrame("Frame", "FreeHubFrame", UIParent)
+    frame = CreateFrame("Frame", "FreeHubFrame", UIParent); do local L = LibStub and LibStub("LibFreeUI-1.0", true); if L and L.CombatGuard then L:CombatGuard(frame) end end   -- closed in a fight, reopened after
     frame:SetFrameStrata("DIALOG")
     frame:SetToplevel(true)
     frame:SetClampedToScreen(true)
