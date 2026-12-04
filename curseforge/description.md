@@ -37,6 +37,10 @@ Free Hub gathers every Free addon (Free Unit Frames, Free Bars, FreeSwing, Free 
 | **CurseForge link** | Each page shows the addon's CurseForge address, ready to copy with Ctrl+C. |
 | **One minimap button** | The Free addons hide their own minimap buttons and share Free Hub's. Untick the option to get them back. |
 
+## Menu font without flicker
+
+- The font chosen in *Menu font* (Expressway…) stays on every text, even when an addon repaints its options.
+
 ## Commands
 
 - `/free` or `/freehub` — open the hub
