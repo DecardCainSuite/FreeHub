@@ -1,3 +1,8 @@
+## Free Hub 1.8.0
+
+- Catalogue: the pages of the other Free addons show their new features (Channels and Create tabs of Free LFG, Alts of Free Guild, channel list of Free Chat...).
+- **Unlock all frames** (button at the bottom of the side list, or /free unlock and /free lock): every Free addon's move mode at once: unit frames, bars, swing timers, minimap, data bar, chat edit box, threat meter. Each addon keeps its own unlock too.
+
 ## Free Hub 1.7.3
 
 - **Menu font**: texts no longer flicker between the chosen font (Expressway…) and Arial Narrow when an addon repaints its options; the font is put back in the same frame.

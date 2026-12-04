@@ -914,7 +914,7 @@ local function Build()
     end end
 
     -- sidebar footer: settings
-    local sf = CreateFrame("Frame", nil, side); sf:SetPoint("BOTTOMLEFT", 0, 0); sf:SetPoint("BOTTOMRIGHT", -1, 0); sf:SetHeight(156)
+    local sf = CreateFrame("Frame", nil, side); sf:SetPoint("BOTTOMLEFT", 0, 0); sf:SetPoint("BOTTOMRIGHT", -1, 0); sf:SetHeight(190)
     local sfl = Fill(sf, { 1, 1, 1, 0.06 }, "BORDER"); sfl:SetHeight(1); sfl:SetPoint("TOPLEFT"); sfl:SetPoint("TOPRIGHT")
     local function toggleRow(y, label, get, set)
         local r = CreateFrame("Button", nil, sf); r:SetSize(SIDE_W - 24, 22); r:SetPoint("TOPLEFT", 12, y)
@@ -934,6 +934,34 @@ local function Build()
     side.optPage = toggleRow(-38, "Open product page first",
         function() return FreeHubDB.pageFirst end,
         function(v) FreeHubDB.pageFirst = v end)
+
+    -- 1.8.0: one switch for every Free addon's move mode (each addon keeps its own unlock as well)
+    local ub = CreateFrame("Button", nil, sf); ub:SetHeight(24)
+    ub:SetPoint("BOTTOMLEFT", 12, 10); ub:SetPoint("BOTTOMRIGHT", -12, 10)
+    local ubg = Fill(ub, C.control); ubg:SetAllPoints(); Border(ub, 0.08)
+    local ul = Text(ub, 12, C.text); ul:SetPoint("CENTER")
+    local function LFL() return LibStub and LibStub("LibFreeLayout-1.0", true) end
+    local function upaint()
+        local L = LFL()
+        local on = L and L.AnyUnlocked and L:AnyUnlocked()
+        ul:SetText(on and "Lock all frames" or "Unlock all frames")
+        ubg:SetVertexColor(unpack(on and C.accent or C.control))
+        ul:SetTextColor(unpack(on and C.onAccent or C.text))
+    end
+    ub:SetScript("OnClick", function()
+        local L = LFL()
+        if not (L and L.ToggleAll) then print("|cffff8a3dFree Hub|r: no Free addon with movable frames is loaded.") return end
+        L:ToggleAll(); upaint()
+    end)
+    ub:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Every Free addon's move mode at once", 1, 0.54, 0.24)
+        GameTooltip:AddLine("Each addon keeps its own unlock too (/fuf, /fb, /swing...). /free unlock, /free lock.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    ub:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ub:SetScript("OnShow", upaint)
+    side.unlockAll = { paint = upaint }
 
     -- menu font: a drop-down (each font shown in itself, opens upwards) and the size offset
     local fcap = Text(sf, 11, C.dim); fcap:SetPoint("TOPLEFT", 12, -66); fcap:SetText("Menu font")
@@ -1066,7 +1094,7 @@ local function Build()
     close:SetScript("OnClick", function() frame:Hide() end)
 
     frame:SetScript("OnShow", function()
-        side.optMinimap.paint(); side.optPage.paint()
+        side.optMinimap.paint(); side.optPage.paint(); if side.unlockAll then side.unlockAll.paint() end
         menuPath, menuDelta = MenuFontTarget()   -- fonts of other addons may have been registered since
         side.fontPick.paint()
         Select(current or (ns.CATALOG[1] and ns.CATALOG[1].id))
@@ -1167,6 +1195,12 @@ SLASH_FREEHUB2 = "/freehub"
 SlashCmdList.FREEHUB = function(msg)
     msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
     if msg == "setup" and FreeHubSetup and FreeHubSetup.Show then FreeHubSetup.Show() return end
+    if msg == "unlock" or msg == "lock" then
+        local L = LibStub and LibStub("LibFreeLayout-1.0", true)
+        if L and L.SetAllUnlocked then L:SetAllUnlocked(msg == "unlock") else print("|cffff8a3dFree Hub|r: no Free addon with movable frames is loaded.") end
+        if side and side.unlockAll then side.unlockAll.paint() end
+        return
+    end
     if msg == "debug" then   -- the character name used for the addon switches, and each Free addon's state
         local P = function(t) print("|cffff8a3dFree Hub|r: " .. t) end
         local names = {}
