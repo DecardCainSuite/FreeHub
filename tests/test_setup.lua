@@ -44,3 +44,12 @@ eq("nothing -> nil", S.ScreenSize(), nil)
 GetPhysicalScreenSize = function() return 2560, 1440 end
 eq("physical first", select(2, S.ScreenSize()), 1440)
 io.write(pass .. " passed, " .. fail .. " failed\n")
+
+-- 1.7.2: with Free UI loaded, the wizard opens Free UI's window instead
+do
+    local opened = false
+    FreeUIAPI = { Open = function() opened = true end }
+    FreeHubSetup.Show()
+    io.write(opened and "1.7.2: 1 passed, 0 failed\n" or "1.7.2: 0 passed, 1 failed (Free UI not opened)\n")
+    FreeUIAPI = nil
+end

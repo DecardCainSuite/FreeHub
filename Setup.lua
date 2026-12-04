@@ -252,8 +252,8 @@ local function BuildSteps()
     steps[#steps + 1] = { title = "Welcome", build = function(host)
         local f = CreateFrame("Frame", nil, host); f:SetAllPoints()
         local t = Text(f, 13, C.text); t:SetPoint("TOPLEFT"); t:SetWidth(STEP_W)
-        t:SetText("This wizard sets up the game for the Free suite: the interface scale, the game's settings and the chat windows.\n\nNothing changes until you press Apply on the last step. Every setting can be unticked. The old values are kept: \"Restore my settings\" puts them back.")
-        local list = Text(f, 12, C.dim); list:SetPoint("TOPLEFT", 0, -110); list:SetWidth(STEP_W)
+        t:SetText("This wizard sets up the game for the Free suite: the interface scale, the game's settings and the chat windows.\n\nNothing changes until you press Apply on the last step. Every setting can be unticked. The old values are kept: \"Restore my settings\" puts them back.\n\n|cff8a8f9aFor the complete layout (unit frames, bars, chat and meters placed for your screen), install Free UI: this button then opens its setup instead.|r")
+        local list = Text(f, 12, C.dim); list:SetPoint("TOPLEFT", 0, -150); list:SetWidth(STEP_W)
         local names = {}
         for _, a in ipairs({ "FreeUnitFrames", "FreeBars", "FreeSwing", "FreeMinimap", "FreeGuild", "FreeLFG", "FreeAuras", "FreeChat" }) do
             local loaded = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded(a)
@@ -267,7 +267,7 @@ local function BuildSteps()
                 print("|cffff8a3dFree Hub|r: " .. done .. " settings put back as they were before the wizard.")
                 self:Hide()
             end)
-            r:SetPoint("TOPLEFT", 0, -190)
+            r:SetPoint("TOPLEFT", 0, -230)
         end
         return f
     end }
@@ -438,6 +438,13 @@ end
 
 function S.Show()
     if InCombatLockdown() then print("|cffff8a3dFree Hub|r: the setup opens after this fight."); S.afterCombat = true; return end
+    -- 1.7.2: with Free UI, its window is the one setup (modules, the layout for this screen, the same game settings):
+    -- both buttons used to set different things
+    if FreeUIAPI and FreeUIAPI.Open then
+        if W then W:Hide() end
+        FreeUIAPI.Open()
+        return
+    end
     -- a fresh state each time: the current values may have changed
     if W then W:Hide(); W:SetParent(nil); W = nil end
     state = NewState()
