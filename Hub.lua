@@ -253,7 +253,35 @@ local function MenuFontTarget()
     return path or FONT, delta
 end
 
-local function TouchFont(obj, path, delta)
+local fontHooked = setmetatable({}, { __mode = "k" })
+local fontBusy = false
+local TouchFont
+
+-- 1.7.3: an addon that repaints its texts in Arial Narrow (LibFreeUI refresh, a page rebuilt) made them flash
+-- between that font and the menu font until the next pass (up to a second: texts flickering with Expressway).
+-- Once a text has the menu font, its own SetFont is followed at once, in the same frame, by ours.
+local function InHub(obj)
+    local f, n = obj, 0
+    while f and n < 40 do
+        if f == frame or fontLists[f] then return true end
+        f = f.GetParent and f:GetParent() or nil
+        n = n + 1
+    end
+    return false
+end
+
+local function HookFont(obj)
+    if fontHooked[obj] or not obj.SetFont then return end
+    fontHooked[obj] = true
+    hooksecurefunc(obj, "SetFont", function(self)
+        if fontBusy or not menuPath or not InHub(self) then return end
+        fontBusy = true
+        pcall(TouchFont, self, menuPath, menuDelta)
+        fontBusy = false
+    end)
+end
+
+function TouchFont(obj, path, delta)
     local ok, p, s, fl = pcall(obj.GetFont, obj)
     if not ok or not p or not s then return end
     local d = fontDone[obj]
@@ -267,6 +295,8 @@ local function TouchFont(obj, path, delta)
     if path then
         local size = math.max(6, o[2] + delta)
         if d and d.path == path and d.size == size then return end
+        local was = fontBusy
+        fontBusy = true
         local okSet, res = pcall(obj.SetFont, obj, path, size, o[3] or "")
         local _, gp, gs = pcall(obj.GetFont, obj)
         if okSet and res ~= false and gp then
@@ -276,8 +306,13 @@ local function TouchFont(obj, path, delta)
             pcall(obj.SetFont, obj, o[1], o[2], o[3] or "")
             fontDone[obj] = nil
         end
+        fontBusy = was
+        if fontDone[obj] then HookFont(obj) end
     elseif d then
+        local was = fontBusy
+        fontBusy = true
         pcall(obj.SetFont, obj, o[1], o[2], o[3] or "")
+        fontBusy = was
         fontDone[obj] = nil
     end
 end
