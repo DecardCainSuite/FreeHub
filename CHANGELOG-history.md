@@ -2,6 +2,10 @@
 
 Newest first. Each release's notes come from `CHANGELOG.md` at the time it was published.
 
+## Free Hub 1.8.1
+
+- Catalogue: the pages of Free Bags (categories), Free LFG (Create tab), Free Auras (native slots in combat, draining bars), Free Unit Frames (healer tools), Free UI (game menu, layout), Free Guild (mains and alts) and Free Tooltip updated.
+
 ## Free Hub 1.8.0
 
 - **Windows in combat**: the Free Hub window and the setup wizard close when a fight starts and open again when it ends, on the same page (open in a fight they could not be closed, and Escape only emptied them).
