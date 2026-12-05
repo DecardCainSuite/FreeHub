@@ -35,6 +35,7 @@ Free Hub gathers every Free addon (Free Unit Frames, Free Bars, FreeSwing, Free 
 | **Product pages** | Like CurseForge: icon, author, summary, tags, a description and a gallery you can open full size. Also available for addons you haven't installed yet. |
 | **Enable and reload** | Addon installed but disabled? One button enables it and reloads the UI. |
 | **CurseForge link** | Each page shows the addon's CurseForge address, ready to copy with Ctrl+C. |
+| **Unlock all frames** | One button at the bottom of the sidebar (or `/free unlock`, `/free lock`) puts every Free addon in move mode at once: unit frames, bars, swing timers, minimap, data bar, chat edit box, threat meter. Each addon keeps its own unlock too. |
 | **One minimap button** | The Free addons hide their own minimap buttons and share Free Hub's. Untick the option to get them back. |
 
 ## Menu font without flicker
@@ -44,6 +45,7 @@ Free Hub gathers every Free addon (Free Unit Frames, Free Bars, FreeSwing, Free 
 ## Commands
 
 - `/free` or `/freehub` — open the hub
+- `/free unlock` / `/free lock` — move every Free frame, then lock them
 - Click the minimap button — open or close the hub
 
 ## Options
@@ -57,4 +59,5 @@ At the bottom of the sidebar:
 
 - Free Hub doesn't download or update anything: install the Free addons from CurseForge as usual.
 - Each Free addon still works on its own without Free Hub.
+- The hub closes when a fight starts and opens again on the same page when it ends.
 - Built for WoW Forever.
