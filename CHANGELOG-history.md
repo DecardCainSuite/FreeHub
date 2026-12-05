@@ -2,6 +2,25 @@
 
 Newest first. Each release's notes come from `CHANGELOG.md` at the time it was published.
 
+## Free Hub 1.8.0
+
+- **Windows in combat**: the Free Hub window and the setup wizard close when a fight starts and open again when it ends, on the same page (open in a fight they could not be closed, and Escape only emptied them).
+- Catalogue: the pages of the other Free addons show their new features (Channels and Create tabs of Free LFG, Alts of Free Guild, channel list of Free Chat...).
+- **Unlock all frames** (button at the bottom of the side list, or /free unlock and /free lock): every Free addon's move mode at once: unit frames, bars, swing timers, minimap, data bar, chat edit box, threat meter. Each addon keeps its own unlock too.
+
+## Free Hub 1.7.3
+
+- **Menu font**: texts no longer flicker between the chosen font (Expressway…) and Arial Narrow when an addon repaints its options; the font is put back in the same frame.
+
+## Free Hub 1.7.2
+
+- Catalogue: Free Bags, Free QoL and Free Data Bars pages updated (bag slots, reagent bag and keyring; faster auto loot; side bar, block order and clicks, XP bar).
+- With Free UI installed, the "Setup wizard" button and `/free setup` open Free UI's setup: one setup for the whole suite (the two windows used to set different things). Without Free UI, the wizard stays as it was and says what Free UI adds.
+
+## Free Hub 1.7.1
+
+- Free UI has its product page in the catalogue, with its gallery (modules, layout, game settings, interface scale).
+
 ## Free Hub 1.7.3
 
 - **Menu font**: texts no longer flicker between the chosen font (Expressway…) and Arial Narrow when an addon repaints its options; the font is put back in the same frame.
