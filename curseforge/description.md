@@ -10,8 +10,8 @@
 
 ## Gallery (title — description)
 
-1. `images/hub_1_banner.png` — **Free Hub** — All the Free addons in one place.
-2. `images/hub_2_embedded.png` — **Options in one window** — Click an addon in the sidebar and its options open right inside the hub.
+1. `images/hub_1.png` — **Free Hub** — All the Free addons in one window: their options, one minimap button, a setup wizard and one unlock for every frame.
+2. `images/hub_2.png` — **Set up in three steps** — Pick the modules you want, place everything with the Free UI layout for your screen, then the game settings.
 3. `images/hub_3_product.png` — **Product pages** — Icon, description, tags and gallery for every Free addon, even when it is not installed.
 4. `images/hub_4_minimap.png` — **One minimap button** — The Free addons share a single button instead of one each.
 

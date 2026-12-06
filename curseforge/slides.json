@@ -1,0 +1,38 @@
+{
+ "addon": "FreeHub",
+ "name": "Free Hub",
+ "prefix": "hub",
+ "slides": [
+  {
+   "text": "All the Free addons in one window: their options, one minimap button, a setup wizard and one unlock for every frame.",
+   "bullets": [
+    "Every addon's options in a sidebar",
+    "**Setup wizard**: modules, layout, game settings",
+    "**Unlock all frames** at once"
+   ],
+   "shots": [
+    {
+     "id": "embedded",
+     "what": "Free Hub on an addon's options",
+     "tag": "Options in one window"
+    }
+   ]
+  },
+  {
+   "title": "Set up in three steps",
+   "text": "Pick the modules you want, place everything with the Free UI layout for your screen, then the game settings.",
+   "bullets": [
+    "Pixel-perfect scale for your screen",
+    "Chat in one window or side by side",
+    "Apply and reload"
+   ],
+   "shots": [
+    {
+     "id": "wizard",
+     "what": "The setup wizard",
+     "tag": "Setup wizard"
+    }
+   ]
+  }
+ ]
+}
