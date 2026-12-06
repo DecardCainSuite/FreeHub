@@ -23,7 +23,7 @@
 
 **One window for all the Free addons.**
 
-Free Hub gathers every Free addon (Free Unit Frames, Free Bars, FreeSwing, Free Minimap, Free Guild, Free LFG, Free Auras) in a single window. A sidebar lists what you have and what you don't. Click an installed addon and its options open on the right, without juggling separate windows or commands.
+Free Hub gathers every Free addon (Unit Frames, Bars, Nameplates, Chat, Bags, Tooltip, Data Bars, Minimap, Swing, Threat, Auras, LFG, Guild, QoL, Bugs and Free UI) in a single window. A sidebar lists what you have and what you don't. Click an installed addon and its options open on the right, without juggling separate windows or commands.
 
 ## What it does
 
@@ -35,6 +35,7 @@ Free Hub gathers every Free addon (Free Unit Frames, Free Bars, FreeSwing, Free 
 | **Product pages** | Like CurseForge: icon, author, summary, tags, a description and a gallery you can open full size. Also available for addons you haven't installed yet. |
 | **Enable and reload** | Addon installed but disabled? One button enables it and reloads the UI. |
 | **CurseForge link** | Each page shows the addon's CurseForge address, ready to copy with Ctrl+C. |
+| **Setup wizard** | Three steps at your first login (or from the sidebar): **Modules** to switch on or off, the **Free UI layout** placed for your screen size (pixel-perfect scale, chat in one window or side by side), and the **game settings** most players change, each with its current and recommended value. Apply and reload. |
 | **Unlock all frames** | One button at the bottom of the sidebar (or `/free unlock`, `/free lock`) puts every Free addon in move mode at once: unit frames, bars, swing timers, minimap, data bar, chat edit box, threat meter. Each addon keeps its own unlock too. |
 | **One minimap button** | The Free addons hide their own minimap buttons and share Free Hub's. Untick the option to get them back. |
 
