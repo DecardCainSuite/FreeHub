@@ -1,3 +1,8 @@
+## Free Hub 1.9.0
+
+- **/rl in combat**: the reload command says it cannot reload during a fight, instead of failing silently.
+- **Interface scale**: an invalid screen height can no longer set the pixel-perfect scale to 0.
+
 ## Free Hub 1.8.1
 
 - Catalogue: the pages of Free Bags (categories), Free LFG (Create tab), Free Auras (native slots in combat, draining bars), Free Unit Frames (healer tools), Free UI (game menu, layout), Free Guild (mains and alts) and Free Tooltip updated.

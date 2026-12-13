@@ -83,7 +83,8 @@ function S.Rows(list)
 end
 
 -- interface scale: pixel perfect = 768 / physical screen height
-function S.PerfectScale(physH) return physH and physH > 0 and (768 / physH) or nil end
+-- physH must be a finite positive number: math.huge > 0 would give a scale of 0
+function S.PerfectScale(physH) return physH and physH > 0 and physH < math.huge and (768 / physH) or nil end
 
 -- "1920x1080" / "5120 x 1440" -> 1920, 1080 (pure)
 function S.ParseSize(v)

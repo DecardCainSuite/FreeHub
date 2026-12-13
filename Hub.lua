@@ -1229,7 +1229,11 @@ do
     end
     if not taken then
         SLASH_FREEHUBRELOAD1 = "/rl"
-        SlashCmdList.FREEHUBRELOAD = function() ReloadUI() end
+        SlashCmdList.FREEHUBRELOAD = function()
+            -- ReloadUI is refused in combat: say so instead of failing silently
+            if InCombatLockdown() then print("|cffff8a3dFree Hub|r: no reload in combat, type /reload after the fight.") return end
+            ReloadUI()
+        end
     end
     local warn = CreateFrame("Frame")
     warn:RegisterEvent("ADDON_ACTION_BLOCKED")
