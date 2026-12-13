@@ -26,6 +26,7 @@ eq("first backup kept", FreeHubDB.cvarBackup.cameraDistanceMaxZoomFactor, "1.9")
 S.Restore(FreeHubDB)
 eq("restored", CV.cameraDistanceMaxZoomFactor, "1.9")
 eq("perfect", string.format("%.4f", S.PerfectScale(1440)), "0.5333")
+eq("perfect inf", tostring(S.PerfectScale(math.huge)), "nil")
 eq("pending", S.Pending(), true)
 FreeHubDB.setup = { done = true }
 eq("not pending", S.Pending(), false)
