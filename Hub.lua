@@ -869,7 +869,9 @@ local function RefreshSidebar()
     local searching = query ~= ""
     local groups = searching and {} or ns.GroupEntries(ns.CATALOG, ns.GROUPS, ADDON)
     local TOP = -94   -- below the search box (top -62, 24 px)
-    local bottom = -((side:GetHeight() or 600) - 160)
+    -- the list stops above the footer (settings block), whatever its height: no overlap, all rows reachable
+    local footH = side.footer and side.footer:GetHeight() or 190
+    local bottom = -((side:GetHeight() or 600) - footH - 8)
     -- row height: as tall as fits (20 to 26 px); the wheel still scrolls if even 20 px is too much
     local rows, caps = 0, #groups
     for _, g in ipairs(groups) do if not FreeHubDB.folded[g.key] then rows = rows + #g.list end end
@@ -1129,17 +1131,18 @@ local function Build()
 
     -- sidebar footer: settings
     local sf = CreateFrame("Frame", nil, side); sf:SetPoint("BOTTOMLEFT", 0, 0); sf:SetPoint("BOTTOMRIGHT", -1, 0); sf:SetHeight(190)
+    side.footer = sf   -- RefreshSidebar keeps the addon list above this block
     local sfl = Fill(sf, { 1, 1, 1, 0.06 }, "BORDER"); sfl:SetHeight(1); sfl:SetPoint("TOPLEFT"); sfl:SetPoint("TOPRIGHT")
     local function toggleRow(y, label, get, set)
         local r = CreateFrame("Button", nil, sf); r:SetSize(SIDE_W - 24, 22); r:SetPoint("TOPLEFT", 12, y)
         local box = r:CreateTexture(nil, "ARTWORK"); box:SetSize(12, 12); box:SetPoint("LEFT"); box:SetTexture(WHITE)
-        local l = Text(r, 11, C.dim); l:SetPoint("LEFT", box, "RIGHT", 8, 0); l:SetPoint("RIGHT"); l:SetText(label)
+        local l = Text(r, 11, C.dim); l:SetPoint("LEFT", box, "RIGHT", 8, 0); l:SetPoint("RIGHT"); l:SetWordWrap(false); l:SetText(label)
         local function paint() box:SetVertexColor(unpack(get() and C.accent or C.control)) end
         r:SetScript("OnClick", function() set(not get()); paint() end)
         r.paint = paint
         return r
     end
-    side.optMinimap = toggleRow(-12, "One minimap button (hide the addons' own)",
+    side.optMinimap = toggleRow(-12, "One minimap button (hide own)",
         function() return FreeHubDB.hideChildButtons ~= false end,
         function(v)
             FreeHubDB.hideChildButtons = v

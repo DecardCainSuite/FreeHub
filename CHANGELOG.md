@@ -1,6 +1,7 @@
 ## Unreleased
 
 - **Search**: a search box above the sidebar finds text in the options of the Free addons shown so far (accents ignored); a result opens the addon on that text.
+- **Sidebar overflow**: the addon list stops above the settings block at the bottom, so long lists no longer run under the checkboxes and buttons. The minimap checkbox label is shorter ("One minimap button (hide own)") so it stays on one line.
 
 ## Free Hub 1.10.0
 
