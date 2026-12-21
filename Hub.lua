@@ -754,11 +754,121 @@ end
 function FreeHub:ApplyAddOnChanges() ApplyPending() end
 function FreeHub:SetAddOn(id, v) local ok = SetAddOn(id, v); SaveStates(); return ok end
 
+-- options search -----------------------------------------------------------
+-- Each time an addon's options are shown in the hub (Select), their texts are read once into an index:
+-- searchIndex[id] = { { text, folded, fs, shown, root }... }. Typing only filters that index; it never reads
+-- the frames again. Texts on tabs that are not shown are indexed too (shown = false): a click opens the addon
+-- and highlights the text only when it is on screen. Addons that are not loaded are not indexed.
+local ACCENTS = {   -- UTF-8 two-byte letters -> plain letter (both cases; the text is lowercased first)
+    ["\195\169"] = "e", ["\195\137"] = "e", ["\195\168"] = "e", ["\195\136"] = "e",
+    ["\195\170"] = "e", ["\195\138"] = "e", ["\195\171"] = "e", ["\195\139"] = "e",
+    ["\195\160"] = "a", ["\195\128"] = "a", ["\195\162"] = "a", ["\195\130"] = "a",
+    ["\195\164"] = "a", ["\195\132"] = "a",
+    ["\195\174"] = "i", ["\195\142"] = "i", ["\195\175"] = "i", ["\195\143"] = "i",
+    ["\195\180"] = "o", ["\195\148"] = "o", ["\195\182"] = "o", ["\195\150"] = "o",
+    ["\195\185"] = "u", ["\195\153"] = "u", ["\195\187"] = "u", ["\195\155"] = "u",
+    ["\195\188"] = "u", ["\195\156"] = "u",
+    ["\195\167"] = "c", ["\195\135"] = "c",
+}
+local SEARCH_MAX_NODES, SEARCH_MAX_HITS = 4000, 300
+local searchIndex = {}
+
+-- accents first, then lowercase: string.lower on raw UTF-8 bytes can change a lead byte (C3 -> E3 in a Latin-1 locale)
+local function Fold(s)
+    s = string.gsub(tostring(s or ""), "\195[\128-\191]", function(c) return ACCENTS[c] or c end)
+    return (string.lower(s))
+end
+
+local function EntryTitle(id)
+    for _, e in ipairs(ns.CATALOG or {}) do if e.id == id then return ns.ShortTitle(e.title) end end
+    return id
+end
+
+local function IsShownChain(fs, top)
+    local f = fs
+    while f and f ~= top do
+        if f.IsShown and not f:IsShown() then return false end
+        f = f.GetParent and f:GetParent() or nil
+    end
+    return true
+end
+
+local function IndexOptions(id, root)
+    local list, byKey, count = {}, {}, 0
+    local function add(fs)
+        local ok, t = pcall(fs.GetText, fs)
+        if not ok or type(t) ~= "string" or t == "" or not string.find(t, "%a") then return end
+        local folded = Fold(t)
+        local shown = IsShownChain(fs, root)
+        local at = byKey[folded]
+        if at then
+            -- same text on several tabs: keep the one that is on screen
+            if shown and not list[at].shown then list[at].fs, list[at].shown = fs, true end
+            return
+        end
+        list[#list + 1] = { text = t, folded = folded, fs = fs, shown = shown, root = root }
+        byKey[folded] = #list
+    end
+    local function walk(f)
+        count = count + 1
+        if count > SEARCH_MAX_NODES then return end
+        for _, r in ipairs({ f:GetRegions() }) do
+            if r.GetObjectType and r:GetObjectType() == "FontString" then add(r) end
+        end
+        for _, c in ipairs({ f:GetChildren() }) do walk(c) end
+    end
+    pcall(walk, root)
+    searchIndex[id] = list
+end
+
+-- query is already folded; returns { { id, item }... } sorted by addon name, then by text order
+local function SearchOptions(query)
+    local ids = {}
+    for id in pairs(searchIndex) do ids[#ids + 1] = id end
+    table.sort(ids, function(a, b) return EntryTitle(a) < EntryTitle(b) end)
+    local hits = {}
+    for _, id in ipairs(ids) do
+        for _, it in ipairs(searchIndex[id]) do
+            if string.find(it.folded, query, 1, true) then
+                hits[#hits + 1] = { id = id, item = it }
+                if #hits >= SEARCH_MAX_HITS then return hits end
+            end
+        end
+    end
+    return hits
+end
+
+-- scroll the options' scroll frame (best effort) and flash the text for a moment
+local function RevealText(it)
+    local fs = it.fs
+    if not fs or not it.shown then return end
+    pcall(function()
+        local f = fs:GetParent()
+        while f and f ~= it.root do
+            if f.GetObjectType and f:GetObjectType() == "ScrollFrame" then
+                local sc = f:GetScrollChild()
+                if sc and sc.GetTop and fs.GetTop and sc:GetTop() and fs:GetTop() then
+                    local want = sc:GetTop() - fs:GetTop() - 30
+                    f:SetVerticalScroll(math.max(0, math.min(want, f:GetVerticalScrollRange() or 0)))
+                end
+                break
+            end
+            f = f.GetParent and f:GetParent() or nil
+        end
+    end)
+    local r, g, b, a = fs:GetTextColor()
+    fs:SetTextColor(unpack(C.accent))
+    C_Timer.After(2.5, function() if fs.SetTextColor then fs:SetTextColor(r, g, b, a) end end)
+end
+
 local SHORT_STATE = { loaded = "loaded", disabled = "off", installed = "on reload", missing = "get it" }
 local function RefreshSidebar()
     FreeHubDB.folded = FreeHubDB.folded or {}
-    local groups = ns.GroupEntries(ns.CATALOG, ns.GROUPS, ADDON)
-    local TOP = -62
+    -- a search replaces the groups by its results (the groups come back when the box is empty)
+    local query = string.gsub(string.gsub(Fold(side.query), "^%s+", ""), "%s+$", "")
+    local searching = query ~= ""
+    local groups = searching and {} or ns.GroupEntries(ns.CATALOG, ns.GROUPS, ADDON)
+    local TOP = -94   -- below the search box (top -62, 24 px)
     local bottom = -((side:GetHeight() or 600) - 160)
     -- row height: as tall as fits (20 to 26 px); the wheel still scrolls if even 20 px is too much
     local rows, caps = 0, #groups
@@ -817,6 +927,40 @@ local function RefreshSidebar()
         end
         y = y - 2
     end
+    -- search results: "Addon › text", one row each; a click opens the addon on that text
+    side.hitRows = side.hitRows or {}
+    local hits = searching and SearchOptions(query) or {}
+    side.hits = hits
+    for i, hit in ipairs(hits) do
+        local b = side.hitRows[i]
+        if not b then
+            b = CreateFrame("Button", nil, side); b:SetSize(SIDE_W - 16, 22)
+            b.bg = Fill(b, C.side); b.bg:SetAllPoints()
+            b.text = Text(b, 12, C.text); b.text:SetPoint("LEFT", 8, 0); b.text:SetPoint("RIGHT", -6, 0); b.text:SetWordWrap(false)
+            b:SetScript("OnEnter", function(self) self.bg:SetVertexColor(unpack(C.panel)) end)
+            b:SetScript("OnLeave", function(self) self.bg:SetVertexColor(unpack(C.side)) end)
+            b:SetScript("OnClick", function(self) if self.hit then ns.OpenHit(self.hit) end end)
+            side.hitRows[i] = b
+        end
+        b.hit = hit
+        b:ClearAllPoints(); b:SetPoint("TOPLEFT", side, "TOPLEFT", 8, y)
+        -- "|" in an option's text would start a colour code: double it
+        local label = string.gsub(hit.item.text, "|", "||")
+        b.text:SetText("|cffff8a3d" .. EntryTitle(hit.id) .. "|r  \226\128\186  " .. label)
+        b:SetShown(visible(y, 22))
+        y = y - 22
+    end
+    for i = #hits + 1, #side.hitRows do side.hitRows[i]:Hide() end
+    if searching and #hits == 0 then
+        side.noHit = side.noHit or Text(side, 12, C.muted)
+        side.noHit:ClearAllPoints(); side.noHit:SetPoint("TOPLEFT", side, "TOPLEFT", 12, y - 4)
+        side.noHit:SetText("No option matches. Only the addons whose options you opened are searched.")
+        side.noHit:SetWidth(SIDE_W - 24)
+        side.noHit:Show()
+        y = y - 40
+    elseif side.noHit then
+        side.noHit:Hide()
+    end
     -- apply bar: shown while switches differ from the game's state
     local n = PendingCount()
     if side.apply then
@@ -842,6 +986,7 @@ function Select(id, forceOptions)
         local ok, child = pcall(reg.embed, content)
         if ok and child then
             embedded, embeddedFrame = id, child
+            IndexOptions(id, child)
             Resize(child.fhNaturalW, child.fhNaturalH)
             RefreshSidebar()
             if menuPath then FontPass(true) end
@@ -851,6 +996,24 @@ function Select(id, forceOptions)
     if e then ShowPage(e) end
     RefreshSidebar()
     if menuPath then FontPass(true) end
+end
+
+-- a search result was clicked: open the addon's options (even with "product page first"), then show the text
+function ns.OpenHit(hit)
+    if not frame or not side then return end
+    local id, folded = hit.id, hit.item.folded
+    current = id
+    side.query = ""
+    side.scroll = 0
+    if side.search then side.search:SetText(""); side.search.hint:Show() end
+    if not frame:IsShown() then frame:Show() end   -- OnShow selects the current addon first; the next line overrides it
+    Select(id, true)
+    -- the options were read again by Select: find the same text in the new index
+    local list = searchIndex[id] or {}
+    for _, it in ipairs(list) do
+        if it.folded == folded then RevealText(it); break end
+    end
+    RefreshSidebar()
 end
 
 local function Build()
@@ -895,6 +1058,39 @@ local function Build()
     about:SetScript("OnEnter", function() htitle:SetTextColor(unpack(C.accent)) end)
     about:SetScript("OnLeave", function() htitle:SetTextColor(unpack(C.text)) end)
     about:SetScript("OnClick", function() Select(ADDON); RefreshSidebar() end)
+
+    -- search box: looks in the options of the addons shown so far (see IndexOptions)
+    local sbox = CreateFrame("EditBox", nil, side)
+    sbox:SetSize(SIDE_W - 16, 24); sbox:SetPoint("TOPLEFT", side, "TOPLEFT", 8, -62)
+    sbox:SetAutoFocus(false); sbox:SetMaxLetters(60)
+    sbox:SetFont(FONT, 12, ""); sbox:SetTextColor(unpack(C.text))
+    sbox:SetTextInsets(8, 24, 0, 0)
+    local sboxBg = Fill(sbox, C.control); sboxBg:SetAllPoints(); Border(sbox, 0.08)
+    local hint = Text(sbox, 12, C.muted); hint:SetPoint("LEFT", 8, 0); hint:SetText("Search options")
+    sbox.hint = hint
+    local function clearSearch()
+        side.query = ""; side.scroll = 0
+        sbox:SetText(""); hint:Show()
+        RefreshSidebar()
+    end
+    local clr = CreateFrame("Button", nil, sbox); clr:SetSize(18, 18); clr:SetPoint("RIGHT", -3, 0)
+    local clrX = Text(clr, 12, C.muted); clrX:SetPoint("CENTER"); clrX:SetText("x")
+    clr:SetScript("OnEnter", function() clrX:SetTextColor(unpack(C.accent)) end)
+    clr:SetScript("OnLeave", function() clrX:SetTextColor(unpack(C.muted)) end)
+    clr:SetScript("OnClick", clearSearch)
+    sbox:SetScript("OnTextChanged", function(self, userInput)
+        hint:SetShown(self:GetText() == "")
+        if not userInput then return end   -- SetText from the code does not start a search
+        side.query = self:GetText(); side.scroll = 0
+        RefreshSidebar()
+    end)
+    sbox:SetScript("OnEnterPressed", function(self)
+        local first = side.hits and side.hits[1]
+        self:ClearFocus()
+        if first then ns.OpenHit(first) end
+    end)
+    sbox:SetScript("OnEscapePressed", function(self) self:ClearFocus(); clearSearch() end)
+    side.search = sbox
     Discover()
     side:EnableMouseWheel(true)
     side:SetScript("OnMouseWheel", function(_, d)
