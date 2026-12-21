@@ -1,3 +1,7 @@
+## Unreleased
+
+- **Search**: a search box above the sidebar finds text in the options of the Free addons shown so far (accents ignored); a result opens the addon on that text.
+
 ## Free Hub 1.10.0
 
 - **Page tabs measured again**: a hub page's tabs are measured again on each refresh, and its overview on the next frame, so the layout stays right after a font or size change.
