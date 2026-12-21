@@ -1,3 +1,7 @@
+## Free Hub 1.10.0
+
+- **Page tabs measured again**: a hub page's tabs are measured again on each refresh, and its overview on the next frame, so the layout stays right after a font or size change.
+
 ## Free Hub 1.9.0
 
 - **/rl in combat**: the reload command says it cannot reload during a fight, instead of failing silently.
