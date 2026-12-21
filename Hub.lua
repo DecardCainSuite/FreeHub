@@ -566,31 +566,41 @@ local function BuildPage()
         -- overview blocks
         local W = math.max(200, (ov:GetWidth() or (PAGE_W - 54)))
         ovc:SetWidth(W)
-        local y, n = 0, 0
-        for i, blk in ipairs(e.description or {}) do
-            n = i
-            local fs, dot = page.Block(i)
-            fs:ClearAllPoints(); dot:Hide()
-            if blk.h then
-                SetFont(fs, 16); fs:SetTextColor(unpack(C.text)); fs:SetText(blk.h)
-                y = y - (i > 1 and 12 or 0)
-                fs:SetWidth(W); fs:SetPoint("TOPLEFT", ovc, "TOPLEFT", 0, y)
-                y = y - (fs:GetStringHeight() or 16) - 8
-            elseif blk.li then
-                SetFont(fs, 13); fs:SetTextColor(unpack(C.dim)); fs:SetText(blk.li)
-                fs:SetWidth(W - 18); fs:SetPoint("TOPLEFT", ovc, "TOPLEFT", 18, y); dot:Show()
-                y = y - (fs:GetStringHeight() or 14) - 5
-            else
-                SetFont(fs, 13); fs:SetTextColor(unpack(C.dim)); fs:SetText(blk.p or "")
-                fs:SetWidth(W); fs:SetPoint("TOPLEFT", ovc, "TOPLEFT", 0, y)
-                y = y - (fs:GetStringHeight() or 14) - 10
+        -- places the blocks and returns the total height; GetStringHeight can be stale on the first pass
+        local function placeBlocks()
+            local y, n = 0, 0
+            for i, blk in ipairs(e.description or {}) do
+                n = i
+                local fs, dot = page.Block(i)
+                fs:ClearAllPoints(); dot:Hide()
+                if blk.h then
+                    SetFont(fs, 16); fs:SetTextColor(unpack(C.text)); fs:SetText(blk.h)
+                    y = y - (i > 1 and 12 or 0)
+                    fs:SetWidth(W); fs:SetPoint("TOPLEFT", ovc, "TOPLEFT", 0, y)
+                    y = y - (fs:GetStringHeight() or 16) - 8
+                elseif blk.li then
+                    SetFont(fs, 13); fs:SetTextColor(unpack(C.dim)); fs:SetText(blk.li)
+                    fs:SetWidth(W - 18); fs:SetPoint("TOPLEFT", ovc, "TOPLEFT", 18, y); dot:Show()
+                    y = y - (fs:GetStringHeight() or 14) - 5
+                else
+                    SetFont(fs, 13); fs:SetTextColor(unpack(C.dim)); fs:SetText(blk.p or "")
+                    fs:SetWidth(W); fs:SetPoint("TOPLEFT", ovc, "TOPLEFT", 0, y)
+                    y = y - (fs:GetStringHeight() or 14) - 10
+                end
+                fs:Show()
             end
-            fs:Show()
+            for i = n + 1, #page.blocks do page.blocks[i]:Hide(); page.bullets[i]:Hide() end
+            return y
         end
-        for i = n + 1, #page.blocks do page.blocks[i]:Hide(); page.bullets[i]:Hide() end
-        ovc:SetHeight(math.max(10, -y))
+        ovc:SetHeight(math.max(10, -placeBlocks()))
         if page.lastEntry ~= e then ov:SetVerticalScroll(0); page.lastEntry = e end
         page.UpdateScrollBar()
+        -- measure again on the next frame, once the text has laid out, so the last lines are not clipped
+        C_Timer.After(0, function()
+            if page.lastEntry ~= e or page.tab ~= "overview" then return end
+            ovc:SetHeight(math.max(10, -placeBlocks()))
+            page.UpdateScrollBar()
+        end)
         -- gallery
         local list = e.gallery or {}
         for i, b in ipairs(page.thumbs) do
