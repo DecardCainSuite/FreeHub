@@ -1,3 +1,7 @@
+## Free Hub (unreleased)
+
+- **Setup wizard**: an account that already had Free Hub settings before the wizard existed no longer gets the wizard by itself at login (the Setup button and `/free setup` still open it).
+
 ## Free Hub 1.9.0
 
 - **/rl in combat**: the reload command says it cannot reload during a fight, instead of failing silently.

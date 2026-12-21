@@ -456,6 +456,26 @@ function S.Show()
 end
 Show = S.Show
 
+-- what Defaults.lua ships: the saved database replaces it on an account that already has one (this file loads after it)
+local SHIPPED = {}
+for k, v in pairs(FreeHubDB or {}) do SHIPPED[k] = v end
+-- written by the addon on its own (every login, or after a request), not chosen by the player
+local NOT_SETTINGS = { charName = true, applyAsked = true, applyFailed = true }
+
+-- an account saved before the wizard existed holds settings the shipped defaults do not: it keeps them, without the wizard
+local function OlderSettings(db)
+    for k, v in pairs(db) do
+        if not NOT_SETTINGS[k] and k ~= "w" and k ~= "h" then   -- the window size is saved on any open, so it tells nothing
+            if k == "minimap" then
+                if type(v) ~= "table" or v.hide ~= false or v.minimapPos ~= nil or v.lock then return true end
+            elseif SHIPPED[k] ~= v then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
@@ -464,6 +484,8 @@ ev:SetScript("OnEvent", function(_, event)
         if S.afterCombat then S.afterCombat = nil; S.Show() end
         return
     end
+    -- before DB() creates the setup entry: an older account is marked as set up, so the wizard stays closed for it
+    if FreeHubDB and not FreeHubDB.setup and OlderSettings(FreeHubDB) then FreeHubDB.setup = { done = true } end
     local db = DB()
     -- with Free UI, its own window (modules, layout, game settings) comes instead of this wizard
     local freeUI = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("FreeUI")
