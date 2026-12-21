@@ -561,6 +561,14 @@ local function BuildPage()
             b.under:SetShown(on)
             b.label:SetTextColor(unpack(on and C.text or C.dim))
         end
+        -- tab widths are measured again here: a tab measured while the window was still hidden can read zero
+        local tabX = 24
+        for _, k in ipairs({ "overview", "gallery" }) do
+            local b = page.tabs[k]
+            b:SetSize(b.label:GetStringWidth() + 4, 30)
+            b:ClearAllPoints(); b:SetPoint("TOPLEFT", tabX, tabY)
+            tabX = tabX + b:GetWidth() + 26
+        end
         ov:SetShown(page.tab == "overview")
         gal:SetShown(page.tab == "gallery")
         -- overview blocks
