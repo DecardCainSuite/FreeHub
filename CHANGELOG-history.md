@@ -2,6 +2,13 @@
 
 Newest first. Each release's notes come from `CHANGELOG.md` at the time it was published.
 
+## Free Hub 1.11.1
+
+- Replaces 1.11.0, which was packaged with the previous version number and an unfinished changelog.
+- **Search**: a search box above the sidebar finds text in the options of the Free addons shown so far (accents ignored); a result opens the addon on that text.
+- **Sidebar overflow**: the addon list stops above the settings block at the bottom, so long lists no longer run under the checkboxes and buttons. The minimap checkbox label is shorter ("One minimap button (hide own)") so it stays on one line.
+- Catalogue: Free Auction has its page and icon, every addon links to its CurseForge page, and the texts of the other Free addons follow their latest versions.
+
 ## Free Hub 1.10.0
 
 - **Page tabs measured again**: a hub page's tabs are measured again on each refresh, and its overview on the next frame, so the layout stays right after a font or size change.
