@@ -1,3 +1,7 @@
+## Free Hub 1.12.1
+
+- **Addon that fails to open**: when an addon stops with an error while its options open, Free Hub shows its product page alone, no longer mixed with half of the options, and the error is passed on to the error catcher.
+
 ## Free Hub 1.12.0
 
 - **Narrower window**: the window can be reduced to about half its old minimum width. When an addon's page needs more room, a scroll bar appears at the bottom of the right part (drag it, click beside it, or use the mouse wheel over it).

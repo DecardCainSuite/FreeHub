@@ -1114,6 +1114,9 @@ function Select(id, forceOptions)
             if menuPath then FontPass(true) end
             return
         end
+        -- the addon failed halfway: take back what it already put here (it would show over the product page), and report it
+        if reg.unembed then pcall(reg.unembed) end
+        if not ok and geterrorhandler then geterrorhandler()(child) end
     end
     scrollX = 0
     LayoutView()
