@@ -5,7 +5,7 @@ FreeHubDB = {
 	["h"] = 720.0001220703125,
 	["hideChildButtons"] = true,
 	["pageFirst"] = false,
-	["w"] = 1110.000122070313,
+	["w"] = 850,
 	["minimap"] = {
 		["hide"] = false,
 	},
