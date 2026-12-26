@@ -2,6 +2,13 @@
 
 Newest first. Each release's notes come from `CHANGELOG.md` at the time it was published.
 
+## Free Hub 1.12.0
+
+- **Narrower window**: the window can be reduced to about half its old minimum width. When an addon's page needs more room, a scroll bar appears at the bottom of the right part (drag it, click beside it, or use the mouse wheel over it).
+- **Sidebar button**: the arrow at the top of the list reduces it to the addon names, without the switches; click it again to bring them back.
+- **Windows in front**: a window opened from the options of an addon shows in front of Free Hub, not behind it.
+- **Product pages** follow the width of the window: summary, tags and pictures no longer overlap.
+
 ## Free Hub 1.11.1
 
 - Replaces 1.11.0, which was packaged with the previous version number and an unfinished changelog.

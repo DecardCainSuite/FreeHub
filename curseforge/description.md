@@ -32,7 +32,7 @@ Free Hub gathers every Free addon (Unit Frames, Bars, Nameplates, Chat, Bags, To
 | **Sidebar** | Installed addons first, then the ones you don't have yet, each with its state (Loaded, Disabled, Not loaded, Not installed) and version. |
 | **Options inside the hub** | Every installed Free addon opens its options right next to the sidebar. Their usual commands (`/fuf`, `/fb`, `/swing`, `/fmm`, `/fg`, `/flfg`) open the hub on the right page. |
 | **Search** | A box above the sidebar finds text in the options of the Free addons you have opened this session; a result opens the addon on that text. |
-| **Resizable window** | Drag the bottom-right corner: the options spread out to use the room. The hub remembers its size and position. |
+| **Resizable window** | Drag the bottom-right corner: the options spread out to use the room. It can also be made narrow: the arrow at the top of the sidebar keeps only the addon names, and a scroll bar appears when a page needs more room. The hub remembers its size and position. |
 | **Product pages** | Like CurseForge: icon, author, summary, tags, a description and a gallery you can open full size. Also available for addons you haven't installed yet. |
 | **Enable and reload** | Addon installed but disabled? One button enables it and reloads the UI. |
 | **CurseForge link** | Each page shows the addon's CurseForge address, ready to copy with Ctrl+C. |
