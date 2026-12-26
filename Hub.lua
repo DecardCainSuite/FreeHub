@@ -25,6 +25,9 @@ local C = {
 
 local SIDE_W = 210
 local PAGE_W, PAGE_H = 720, 620
+local PAGE_MIN = 520        -- a product page is readable down to this width
+local VIEW_MIN = 320        -- the narrowest right part: what does not fit scrolls sideways
+local BAR_H = 12            -- room of the sideways scroll bar, when there is one
 
 local GetAddOnInfo = C_AddOns and C_AddOns.GetAddOnInfo or GetAddOnInfo
 local IsAddOnLoaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
@@ -172,19 +175,21 @@ local STATE_LABEL = { loaded = "Loaded", disabled = "Disabled", installed = "Not
 
 -- ------------------------------------------------------------ window
 local frame, side, content, current, embedded
+local view, hbar            -- the visible right part (clips content when content is wider), its scroll bar
+local sideW = SIDE_W        -- width of the sidebar as it is now (folded or not)
 local entries = {}
 local Select -- forward
 
 -- Size and place: the window keeps its top-left corner and the size the player gave it.
 -- It only grows when an addon's options need more room than it has.
-local DEFAULT_W, DEFAULT_H = SIDE_W + 900, 720
+local DEFAULT_W, DEFAULT_H = SIDE_W + 640, 720
+-- 1.12: the width no longer depends on the addons: a page wider than the window scrolls sideways
 local function MinSize()
-    local w, h = SIDE_W + PAGE_W, PAGE_H
+    local h = PAGE_H
     for _, info in pairs(registry) do
-        if info.minW then w = math.max(w, SIDE_W + info.minW) end
         if info.minH then h = math.max(h, info.minH) end
     end
-    return w, h
+    return sideW + VIEW_MIN, h
 end
 local function SavePlace()
     if not frame or not FreeHubDB then return end
@@ -201,10 +206,9 @@ local function Place()
         frame:SetPoint("CENTER")
     end
 end
-local function Resize(w, h)
-    -- only grows: room for an embedded addon of natural size w x h
+local function Resize(h)
+    -- only grows: room for an embedded addon of natural height h
     local mw, mh = MinSize()
-    if w then mw = math.max(mw, SIDE_W + w) end
     if h then mh = math.max(mh, h) end
     if frame.SetResizeBounds then frame:SetResizeBounds(mw, mh)
     elseif frame.SetMinResize then frame:SetMinResize(mw, mh) end
@@ -220,9 +224,62 @@ local function Resize(w, h)
 end
 
 local embeddedFrame, WalkFonts
+
+-- sideways scroll ------------------------------------------------------
+-- content is as wide as the window lets it, and never narrower than what is shown asks for
+-- (child.fhNeedW(), LibFreeUI 8; child.fhNaturalW for the older ones). Free Hub moves it behind view.
+local scrollX, layingOut = 0, false
+local function ContentNeed()
+    if embeddedFrame then
+        local ok, w = false, nil
+        if embeddedFrame.fhNeedW then ok, w = pcall(embeddedFrame.fhNeedW) end
+        return ok and tonumber(w) or embeddedFrame.fhNaturalW or PAGE_W
+    end
+    return PAGE_MIN
+end
+local function LayoutView()
+    if not view or layingOut then return end
+    if InCombatLockdown() and content:IsProtected() then return end      -- holds secure /reload buttons
+    layingOut = true
+    local vw, vh = view:GetWidth() or 0, view:GetHeight() or 0
+    local need = ContentNeed()
+    local over = need > vw + 0.5
+    local w, h = over and need or vw, over and vh - BAR_H or vh
+    scrollX = math.max(0, math.min(scrollX, w - vw))
+    view:SetClipsChildren(over)      -- only then: an addon's own pop-ups may stick out of the window
+    content:ClearAllPoints()
+    content:SetPoint("TOPLEFT", view, "TOPLEFT", -scrollX, 0)
+    content:SetSize(math.max(1, w), math.max(1, h))
+    hbar:SetShown(over)
+    if over then
+        local tw = hbar:GetWidth() or vw
+        local th = math.max(40, tw * vw / w)
+        hbar.thumb:SetWidth(th)
+        hbar.thumb:ClearAllPoints()
+        hbar.thumb:SetPoint("LEFT", hbar, "LEFT", (tw - th) * scrollX / (w - vw), 0)
+        hbar.perPixel = (w - vw) / math.max(1, tw - th)
+    end
+    layingOut = false
+end
+-- an embedded addon shows another page: it may need another width
+function FreeHub:Relayout() if frame and frame:IsShown() then LayoutView() end end
+
+-- a window opened from the options shows in front of the hub, not behind it; it takes its own place back once closed
+local raised = setmetatable({}, { __mode = "k" })
+function FreeHub:BringToFront(f)
+    if not f or not frame or not frame:IsShown() or InCombatLockdown() then return end
+    if raised[f] == nil then
+        f:HookScript("OnHide", function(s)
+            if raised[s] and not InCombatLockdown() then s:SetFrameStrata(raised[s]); raised[s] = false end
+        end)
+    end
+    if not raised[f] then raised[f] = f:GetFrameStrata() end
+    f:SetFrameStrata(frame:GetFrameStrata())
+    f:Raise()
+end
 local function Unembed()
     -- the options go back to their addon: give them their own font back (it only changes inside the hub)
-    if embeddedFrame then pcall(WalkFonts, embeddedFrame, nil, 0); embeddedFrame = nil end
+    if embeddedFrame then pcall(WalkFonts, embeddedFrame, nil, 0); embeddedFrame = nil; scrollX = 0 end
     if embedded and registry[embedded] and registry[embedded].unembed then
         pcall(registry[embedded].unembed)
     end
@@ -354,12 +411,12 @@ local function BuildPage()
     local iconBorder = CreateFrame("Frame", nil, p); iconBorder:SetAllPoints(icon); Border(iconBorder, 0.10)
     local title = Text(p, 22, C.text); title:SetPoint("TOPLEFT", icon, "TOPRIGHT", 16, -2)
     local by = Text(p, 12, C.muted); by:SetPoint("LEFT", title, "RIGHT", 10, -2)
-    local summary = Text(p, 13, C.dim); summary:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8); summary:SetWidth(PAGE_W - 280)
+    local summary = Text(p, 13, C.dim); summary:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8); summary:SetWidth(PAGE_W - 280); summary:SetWordWrap(true)
     local tagHolder = CreateFrame("Frame", nil, p); tagHolder:SetSize(400, 22); tagHolder:SetPoint("TOPLEFT", icon, "BOTTOMRIGHT", 16, 18)
     page.icon, page.title, page.by, page.summary, page.tagHolder, page.tags = icon, title, by, summary, tagHolder, {}
 
     -- status + action (top right)
-    local status = Text(p, 12, C.muted); status:SetPoint("TOPRIGHT", -24, -28); status:SetJustifyH("RIGHT")
+    local status = Text(p, 12, C.muted); status:SetPoint("TOPRIGHT", -48, -28); status:SetJustifyH("RIGHT")
     local action = Button(p, "", 150, true, function() if page.onAction then page.onAction() end end)
     action:SetPoint("TOPRIGHT", -24, -50)
     page.status, page.action = status, action
@@ -423,10 +480,16 @@ local function BuildPage()
     local gal = CreateFrame("Frame", nil, p); gal:SetPoint("TOPLEFT", 24, tabY - 46); gal:SetPoint("BOTTOMRIGHT", -24, 70)
     page.gallery, page.thumbs = gal, {}
     local TW, TH = 214, 107
+    local function PlaceThumbs(w)      -- as many per row as fit
+        local per = math.max(1, math.min(3, math.floor((w - 48 + 9) / (TW + 9))))
+        for i, b in ipairs(page.thumbs) do
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", ((i - 1) % per) * (TW + 9), -math.floor((i - 1) / per) * (TH + 9))
+        end
+    end
     for i = 1, 6 do
         local b = CreateFrame("Button", nil, gal)
         b:SetSize(TW, TH)
-        b:SetPoint("TOPLEFT", ((i - 1) % 3) * (TW + 9), -math.floor((i - 1) / 3) * (TH + 9))
         b.bg = Fill(b, C.panel); b.bg:SetAllPoints()
         b.tex = b:CreateTexture(nil, "ARTWORK"); b.tex:SetAllPoints()
         Border(b, 0.08, "OVERLAY")
@@ -435,6 +498,7 @@ local function BuildPage()
         b:SetScript("OnClick", function(self) page.ShowImage(self.index) end)
         page.thumbs[i] = b
     end
+    PlaceThumbs(PAGE_W)
     local noImg = Text(gal, 13, C.muted); noImg:SetPoint("TOPLEFT"); noImg:SetText("No pictures yet.")
     page.noImg = noImg
 
@@ -473,10 +537,21 @@ local function BuildPage()
     local copyHint = Text(foot, 11, C.muted); copyHint:SetPoint("LEFT", link, "RIGHT", 10, 0); copyHint:SetText("Ctrl+C")
     page.linkLabel, page.link, page.copyHint = linkLabel, link, copyHint
 
+    -- the tabs and what is under them, below a head of any height
+    function page.PlaceHead(y)
+        if y == tabY then return end
+        tabY = y
+        line:ClearAllPoints(); line:SetPoint("TOPLEFT", 24, y - 30); line:SetPoint("TOPRIGHT", -24, y - 30)
+        ov:ClearAllPoints(); ov:SetPoint("TOPLEFT", 24, y - 46); ov:SetPoint("BOTTOMRIGHT", -30, 66)
+        gal:ClearAllPoints(); gal:SetPoint("TOPLEFT", 24, y - 46); gal:SetPoint("BOTTOMRIGHT", -24, 70)
+        track:ClearAllPoints(); track:SetPoint("TOPRIGHT", -22, y - 46); track:SetPoint("BOTTOMRIGHT", -22, 66)
+    end
+
     -- follow the window size
     p:SetScript("OnSizeChanged", function(_, w, h)
         w = w or PAGE_W
         summary:SetWidth(math.max(200, w - 280))
+        PlaceThumbs(w)
         if page.ovChild then page.ovChild:SetWidth(math.max(200, w - 54)) end
         local iw = math.min(w - 120, 2 * ((h or PAGE_H) - 120))
         img:SetSize(iw, iw / 2)
@@ -504,7 +579,10 @@ local function BuildPage()
         title:SetText(e.title)
         by:SetText("by " .. (e.author or "?"))
         summary:SetText(e.summary or "")
-        -- tags
+        -- tags: under the summary, which takes two or three lines in a narrow window
+        local sumH = math.max(14, summary:GetStringHeight() or 14)
+        tagHolder:ClearAllPoints(); tagHolder:SetPoint("TOPLEFT", icon, "TOPRIGHT", 16, -math.max(46, 34 + sumH + 4))
+        page.PlaceHead(-math.max(116, 24 + math.max(46, 34 + sumH + 4) + 22 + 20))
         for _, t in ipairs(page.tags) do t:Hide() end
         local x = 0
         for i, tag in ipairs(e.tags or {}) do
@@ -861,8 +939,20 @@ local function RevealText(it)
     C_Timer.After(2.5, function() if fs.SetTextColor then fs:SetTextColor(r, g, b, a) end end)
 end
 
+-- 1.12: the sidebar folds to the end of the longest addon name: no switches, no states, no settings block
+local FOLD_TEXT = 43        -- where a name starts in its row
+local function FoldedWidth()
+    local w = 0
+    for _, b in pairs(entries) do
+        b.name:ClearAllPoints(); b.name:SetPoint("LEFT", b.icon, "RIGHT", 7, 0)      -- unbounded: its real width
+        w = math.max(w, b.name:GetStringWidth() or 0)
+    end
+    for _, cap in pairs(side.caps or {}) do w = math.max(w, (cap.text:GetStringWidth() or 0) + 20 - FOLD_TEXT) end
+    return math.max(112, math.min(SIDE_W, math.ceil(8 + FOLD_TEXT + w + 14)))
+end
 local SHORT_STATE = { loaded = "loaded", disabled = "off", installed = "on reload", missing = "get it" }
 local function RefreshSidebar()
+    local mini = FreeHubDB.sideFolded and true or false
     FreeHubDB.folded = FreeHubDB.folded or {}
     -- a search replaces the groups by its results (the groups come back when the box is empty)
     local query = string.gsub(string.gsub(Fold(side.query), "^%s+", ""), "%s+$", "")
@@ -885,7 +975,7 @@ local function RefreshSidebar()
     for gi, g in ipairs(groups) do
         local cap = side.caps[g.key]
         if not cap then
-            cap = CreateFrame("Button", nil, side); cap:SetSize(SIDE_W - 16, 20)
+            cap = CreateFrame("Button", nil, side)
             cap.arrow = Text(cap, 10, C.muted); cap.arrow:SetPoint("LEFT", 6, 0)
             cap.text = Text(cap, 11, C.accent); cap.text:SetPoint("LEFT", 20, 0)
             cap.count = Text(cap, 10, C.muted); cap.count:SetPoint("RIGHT", -6, 0)
@@ -898,12 +988,13 @@ local function RefreshSidebar()
         local on = 0
         for _, e in ipairs(g.list) do if State(e.id) == "loaded" then on = on + 1 end end
         cap.count:SetText(on .. "/" .. #g.list)
+        cap:SetSize(sideW - 16, 20); cap.count:SetShown(not mini)
         cap:SetShown(visible(y, 18)); y = y - 22
         if not folded then
             for _, e in ipairs(g.list) do
                 local b = entries[e.id]
                 if b then
-                    b:SetHeight(ROW - 2)
+                    b:SetSize(sideW - 16, ROW - 2)
                     b:ClearAllPoints(); b:SetPoint("TOPLEFT", side, "TOPLEFT", 8, y)
                     local st = State(e.id)
                     local want = pending[e.id]
@@ -917,7 +1008,10 @@ local function RefreshSidebar()
                     b.icon:SetDesaturated(st == "missing" or not want)
                     b.icon:SetAlpha(st == "missing" and 0.5 or 1)
                     b.name:SetTextColor(unpack((st == "missing" or not want) and C.muted or C.text))
-                    b.sw:SetShown(st ~= "missing")
+                    b.sw:SetShown(st ~= "missing" and not mini)
+                    b.state:SetShown(not mini)
+                    b.name:ClearAllPoints(); b.name:SetPoint("LEFT", b.icon, "RIGHT", 7, 0)
+                    if mini then b.name:SetPoint("RIGHT", -2, 0) else b.name:SetPoint("RIGHT", b.state, "LEFT", -4, 0) end
                     b.sw.paint(want)
                     local sel = (current == e.id)
                     b.bg:SetVertexColor(unpack(sel and C.control or C.side))
@@ -936,7 +1030,7 @@ local function RefreshSidebar()
     for i, hit in ipairs(hits) do
         local b = side.hitRows[i]
         if not b then
-            b = CreateFrame("Button", nil, side); b:SetSize(SIDE_W - 16, 22)
+            b = CreateFrame("Button", nil, side)
             b.bg = Fill(b, C.side); b.bg:SetAllPoints()
             b.text = Text(b, 12, C.text); b.text:SetPoint("LEFT", 8, 0); b.text:SetPoint("RIGHT", -6, 0); b.text:SetWordWrap(false)
             b:SetScript("OnEnter", function(self) self.bg:SetVertexColor(unpack(C.panel)) end)
@@ -945,6 +1039,7 @@ local function RefreshSidebar()
             side.hitRows[i] = b
         end
         b.hit = hit
+        b:SetSize(sideW - 16, 22)
         b:ClearAllPoints(); b:SetPoint("TOPLEFT", side, "TOPLEFT", 8, y)
         -- "|" in an option's text would start a colour code: double it
         local label = string.gsub(hit.item.text, "|", "||")
@@ -957,7 +1052,7 @@ local function RefreshSidebar()
         side.noHit = side.noHit or Text(side, 12, C.muted)
         side.noHit:ClearAllPoints(); side.noHit:SetPoint("TOPLEFT", side, "TOPLEFT", 12, y - 4)
         side.noHit:SetText("No option matches. Only the addons whose options you opened are searched.")
-        side.noHit:SetWidth(SIDE_W - 24)
+        side.noHit:SetWidth(sideW - 24)
         side.noHit:Show()
         y = y - 40
     elseif side.noHit then
@@ -966,13 +1061,36 @@ local function RefreshSidebar()
     -- apply bar: shown while switches differ from the game's state
     local n = PendingCount()
     if side.apply then
-        side.apply:SetShown(n > 0); side.apply.label:SetText("Apply " .. n .. " change" .. (n > 1 and "s" or "") .. " and reload")
+        side.apply:SetShown(n > 0); side.apply.label:SetText(mini and "Apply (" .. n .. ")" or "Apply " .. n .. " change" .. (n > 1 and "s" or "") .. " and reload")
         if side.applySecure and not InCombatLockdown() then side.applySecure:SetShown(n > 0) end
-        if side.setupBtn then side.setupBtn:SetShown(n == 0) end
+        if side.setupBtn then side.setupBtn:SetShown(n == 0 and not mini) end
+        -- folded: the block keeps "Unlock all", and the apply button while it is needed
+        if mini and side.miniPending ~= (n > 0) then side.miniPending = n > 0; side.FitFooter(); return RefreshSidebar() end
     end
     local total = (TOP + (side.scroll or 0)) - y
     side.maxScroll = math.max(0, total - (TOP - bottom) + 8)
     if (side.scroll or 0) > side.maxScroll then side.scroll = side.maxScroll; return RefreshSidebar() end
+end
+-- folds or unfolds the sidebar; the right part keeps its width, so the window follows
+-- atLogin: the saved width of the window and of the folded sidebar are used as they are
+local function FoldSidebar(on, atLogin)
+    FreeHubDB.sideFolded = on or nil
+    local was = sideW
+    sideW = on and (atLogin and FreeHubDB.foldW or FoldedWidth()) or SIDE_W
+    if on then FreeHubDB.foldW = sideW end
+    side:SetWidth(sideW)
+    view:SetPoint("TOPLEFT", sideW, 0)
+    side.FitFooter()
+    if was ~= sideW and not atLogin then
+        local l, t = frame:GetLeft(), frame:GetTop()
+        local mw, mh = MinSize()
+        if frame.SetResizeBounds then frame:SetResizeBounds(mw, mh) elseif frame.SetMinResize then frame:SetMinResize(mw, mh) end
+        frame:SetWidth(math.max(mw, (frame:GetWidth() or DEFAULT_W) + sideW - was))
+        if l and t then frame:ClearAllPoints(); frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t) end
+        SavePlace()
+    end
+    RefreshSidebar()
+    LayoutView()
 end
 ns.RefreshSidebar = function() if side then RefreshSidebar() end end
 
@@ -988,13 +1106,17 @@ function Select(id, forceOptions)
         local ok, child = pcall(reg.embed, content)
         if ok and child then
             embedded, embeddedFrame = id, child
+            scrollX = 0
             IndexOptions(id, child)
-            Resize(child.fhNaturalW, child.fhNaturalH)
+            Resize(child.fhNaturalH)
+            LayoutView()
             RefreshSidebar()
             if menuPath then FontPass(true) end
             return
         end
     end
+    scrollX = 0
+    LayoutView()
     if e then ShowPage(e) end
     RefreshSidebar()
     if menuPath then FontPass(true) end
@@ -1053,13 +1175,36 @@ local function Build()
     side.capMissing = Text(side, 11, C.accent)
     side.none = Text(side, 12, C.muted); side.none:SetText("No Free addon found.")
     -- click the Free Hub title: its own product page (description, gallery, CurseForge link)
-    local about = CreateFrame("Button", nil, head); about:SetPoint("TOPLEFT", 8, -6); about:SetSize(SIDE_W - 30, 44)
+    local about = CreateFrame("Button", nil, head); about:SetPoint("TOPLEFT", 8, -6); about:SetPoint("BOTTOMRIGHT", -30, 6)
     about:RegisterForDrag("LeftButton")
     about:SetScript("OnDragStart", function() frame:StartMoving() end)
     about:SetScript("OnDragStop", function() frame:StopMovingOrSizing(); SavePlace() end)
     about:SetScript("OnEnter", function() htitle:SetTextColor(unpack(C.accent)) end)
     about:SetScript("OnLeave", function() htitle:SetTextColor(unpack(C.text)) end)
     about:SetScript("OnClick", function() Select(ADDON); RefreshSidebar() end)
+
+    -- fold / unfold the sidebar: two strokes make the arrow
+    local fold = CreateFrame("Button", nil, head); fold:SetSize(22, 26); fold:SetPoint("RIGHT", -5, 0)
+    local fa, fb = Fill(fold, C.dim, "ARTWORK"), Fill(fold, C.dim, "ARTWORK")
+    fa:SetSize(9, 2); fb:SetSize(9, 2); fa:SetPoint("CENTER", 0, 3); fb:SetPoint("CENTER", 0, -3)
+    function fold.paint()
+        local on = FreeHubDB.sideFolded
+        fa:SetRotation(math.rad(on and -45 or 45)); fb:SetRotation(math.rad(on and 45 or -45))
+        hicon:SetShown(not on); hsub:SetShown(not on)
+        htitle:ClearAllPoints()
+        if on then htitle:SetPoint("LEFT", 12, -2) else htitle:SetPoint("LEFT", hicon, "RIGHT", 10, 6) end
+        side.search:SetWidth(sideW - 16)
+        side.search.hint:SetText(on and "Search" or "Search options")
+    end
+    fold:SetScript("OnEnter", function(self)
+        fa:SetVertexColor(unpack(C.accent)); fb:SetVertexColor(unpack(C.accent))
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(FreeHubDB.sideFolded and "Show the switches and the settings" or "Reduce this list to the names", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    fold:SetScript("OnLeave", function() fa:SetVertexColor(unpack(C.dim)); fb:SetVertexColor(unpack(C.dim)); GameTooltip:Hide() end)
+    fold:SetScript("OnClick", function() side.scroll = 0; side.fontList:Hide(); FoldSidebar(not FreeHubDB.sideFolded); GameTooltip:Hide() end)
+    side.fold = fold
 
     -- search box: looks in the options of the addons shown so far (see IndexOptions)
     local sbox = CreateFrame("EditBox", nil, side)
@@ -1131,6 +1276,17 @@ local function Build()
 
     -- sidebar footer: settings
     local sf = CreateFrame("Frame", nil, side); sf:SetPoint("BOTTOMLEFT", 0, 0); sf:SetPoint("BOTTOMRIGHT", -1, 0); sf:SetHeight(190)
+    side.full = {}     -- what the folded sidebar hides
+    function side.FitFooter()
+        local mini = FreeHubDB.sideFolded and true or false
+        for _, w in ipairs(side.full) do w:SetShown(not mini) end
+        local n = PendingCount()
+        sf:SetHeight(mini and (n > 0 and 78 or 44) or 190)
+        side.apply:ClearAllPoints()
+        side.apply:SetPoint("TOPLEFT", 12, mini and -10 or -118); side.apply:SetPoint("RIGHT", -11, 0)
+        side.unlockAll.paint()
+        side.fold.paint()
+    end
     side.footer = sf   -- RefreshSidebar keeps the addon list above this block
     local sfl = Fill(sf, { 1, 1, 1, 0.06 }, "BORDER"); sfl:SetHeight(1); sfl:SetPoint("TOPLEFT"); sfl:SetPoint("TOPRIGHT")
     local function toggleRow(y, label, get, set)
@@ -1161,7 +1317,8 @@ local function Build()
     local function upaint()
         local L = LFL()
         local on = L and L.AnyUnlocked and L:AnyUnlocked()
-        ul:SetText(on and "Lock all frames" or "Unlock all frames")
+        local all = FreeHubDB.sideFolded and " all" or " all frames"
+        ul:SetText((on and "Lock" or "Unlock") .. all)
         ubg:SetVertexColor(unpack(on and C.accent or C.control))
         ul:SetTextColor(unpack(on and C.onAccent or C.text))
     end
@@ -1199,8 +1356,7 @@ local function Build()
         b:SetHeight(24); b:SetPoint("TOPRIGHT", x, -84)
         return b
     end
-    sizeButton("-", -40, -1)
-    sizeButton("+", -12, 1)
+    local minus, plus = sizeButton("-", -40, -1), sizeButton("+", -12, 1)
     -- setup wizard (Setup.lua): scale, game settings, chat windows
     local setupBtn = Button(sf, "Setup wizard", SIDE_W - 24, false, function()
         frame:Hide()
@@ -1208,6 +1364,7 @@ local function Build()
     end)
     setupBtn:SetHeight(24); setupBtn:SetPoint("TOPLEFT", 12, -118)
     side.setupBtn = setupBtn
+    for _, w in ipairs({ side.optMinimap, side.optPage, fcap, fsize, pick, minus, plus }) do side.full[#side.full + 1] = w end
     local apply = Button(sf, "Apply and reload", SIDE_W - 24, true, function() end)
     apply:SetHeight(24); apply:SetPoint("TOPLEFT", 12, -118); apply:Hide()
     side.apply = apply
@@ -1299,8 +1456,39 @@ local function Build()
     end
 
     -- content
-    content = CreateFrame("Frame", nil, frame)
-    content:SetPoint("TOPLEFT", SIDE_W, 0); content:SetPoint("BOTTOMRIGHT")
+    view = CreateFrame("Frame", nil, frame)
+    view:SetPoint("TOPLEFT", SIDE_W, 0); view:SetPoint("BOTTOMRIGHT")
+    content = CreateFrame("Frame", nil, view)
+    -- the sideways scroll bar: drag it, click beside it, or use the mouse wheel over it
+    hbar = CreateFrame("Button", nil, frame)
+    hbar:SetPoint("BOTTOMLEFT", view, "BOTTOMLEFT", 8, 0); hbar:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", -26, 0); hbar:SetHeight(BAR_H)
+    hbar:SetFrameLevel(frame:GetFrameLevel() + 50)
+    local htrack = Fill(hbar, { 1, 1, 1, 0.06 }, "ARTWORK"); htrack:SetHeight(4); htrack:SetPoint("LEFT"); htrack:SetPoint("RIGHT")
+    local thumb = CreateFrame("Button", nil, hbar); thumb:SetHeight(BAR_H)
+    local tfill = Fill(thumb, C.accent, "ARTWORK"); tfill:SetHeight(4); tfill:SetPoint("LEFT"); tfill:SetPoint("RIGHT")
+    hbar.thumb = thumb
+    local function CursorX() return (GetCursorPosition()) / hbar:GetEffectiveScale() end
+    local function Release(self) self:SetScript("OnUpdate", nil); tfill:SetVertexColor(unpack(C.accent)) end
+    thumb:SetScript("OnMouseDown", function(self)
+        local x0, s0 = CursorX(), scrollX
+        tfill:SetVertexColor(unpack(C.accentHi))
+        self:SetScript("OnUpdate", function()
+            if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then Release(self); return end
+            scrollX = s0 + (CursorX() - x0) * (hbar.perPixel or 1)
+            LayoutView()
+        end)
+    end)
+    thumb:SetScript("OnMouseUp", Release)
+    thumb:SetScript("OnHide", Release)
+    hbar:SetScript("OnClick", function()
+        local dir = CursorX() < (thumb:GetLeft() or 0) and -1 or 1
+        scrollX = scrollX + dir * (view:GetWidth() or 0) * 0.8
+        LayoutView()
+    end)
+    hbar:EnableMouseWheel(true)
+    hbar:SetScript("OnMouseWheel", function(_, d) scrollX = scrollX - d * 60; LayoutView() end)
+    hbar:Hide()
+    view:SetScript("OnSizeChanged", LayoutView)
 
     local close = CreateFrame("Button", nil, frame); close:SetSize(26, 26); close:SetPoint("TOPRIGHT", -10, -12)
     close:SetFrameLevel(frame:GetFrameLevel() + 40)
@@ -1350,6 +1538,7 @@ local function Build()
     -- an embedded addon moves the hub from its own header: remember where it went
     if hooksecurefunc then hooksecurefunc(frame, "StopMovingOrSizing", function() SavePlace() end) end
     frame:SetScript("OnHide", function() SavePlace(); side.fontList:Hide(); Unembed() end)
+    if FreeHubDB.sideFolded then FoldSidebar(true, true) else side.FitFooter() end
     Resize()
     frame:Hide()
 end
