@@ -1442,8 +1442,10 @@ local function Build()
         offset = 0
         for i, it in ipairs(FontItems()) do if it.key == (FreeHubDB.menuFont or false) then offset = math.max(0, i - 6) end end
         list:SetFrameLevel(frame:GetFrameLevel() + 100)
+        for _, r in ipairs(rows) do r:SetFrameLevel(list:GetFrameLevel() + 2) end     -- above the list, or it takes their clicks
         render(); list:Show()
     end)
+    do local L = LibStub and LibStub("LibFreeUI-1.0", true); if L and L.ListMouse then L.ListMouse(list, rows) end end
     side.fontPick = pick
     side.fontList = list
     function pick.paint()
