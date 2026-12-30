@@ -5,6 +5,7 @@
 - **Small screens**: the first opening picks a scale that leaves room around the window. The window never gets larger than the screen, also after a change of resolution or interface scale.
 - **Default size**: right-click the corner, choose "Default size" in the scale list, or type /free reset.
 - **Wide options**: their left part could be cut when they reached past the edge of the screen.
+- **Catalogue**: FreeRank, FreeBiS and Free Bugs have their page. The texts and pictures of the other Free addons follow their latest versions.
 
 ## Free Hub 1.12.2
 
