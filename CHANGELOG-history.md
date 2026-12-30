@@ -2,6 +2,10 @@
 
 Newest first. Each release's notes come from `CHANGELOG.md` at the time it was published.
 
+## Free Hub 1.12.2
+
+- **Menu font list**: its lines keep taking clicks, also after other windows were opened.
+
 ## Free Hub 1.12.1
 
 - **Addon that fails to open**: when an addon stops with an error while its options open, Free Hub shows its product page alone, no longer mixed with half of the options, and the error is passed on to the error catcher.
