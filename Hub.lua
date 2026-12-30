@@ -27,7 +27,9 @@ local SIDE_W = 210
 local PAGE_W, PAGE_H = 720, 620
 local PAGE_MIN = 520        -- a product page is readable down to this width
 local VIEW_MIN = 320        -- the narrowest right part: what does not fit scrolls sideways
-local BAR_H = 12            -- room of the sideways scroll bar, when there is one
+local WIN_MIN_H = 400       -- 1.13: the lowest window; what does not fit scrolls
+local BAR_H = 12            -- room of a scroll bar of the right part, when there is one
+local SHORT = 560           -- under this height the settings of the sidebar fold behind one line
 
 local GetAddOnInfo = C_AddOns and C_AddOns.GetAddOnInfo or GetAddOnInfo
 local IsAddOnLoaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
@@ -175,60 +177,108 @@ local STATE_LABEL = { loaded = "Loaded", disabled = "Disabled", installed = "Not
 
 -- ------------------------------------------------------------ window
 local frame, side, content, current, embedded
-local view, hbar            -- the visible right part (clips content when content is wider), its scroll bar
+local view, hbar, vbar      -- the visible right part (clips content when content is larger), its scroll bars
 local sideW = SIDE_W        -- width of the sidebar as it is now (folded or not)
 local entries = {}
 local Select -- forward
 
--- Size and place: the window keeps its top-left corner and the size the player gave it.
--- It only grows when an addon's options need more room than it has.
+-- Size, scale and place. 1.13: the window goes down to WIN_MIN_H whatever the addons (their options scroll), has
+-- its own scale, and never gets larger than the screen. FreeHubDB.w / h: the size the player chose, in the hub's own
+-- units; left / top: the corner in UIParent's units. A smaller screen only changes what is shown, not what is saved.
 local DEFAULT_W, DEFAULT_H = SIDE_W + 640, 720
--- 1.12: the width no longer depends on the addons: a page wider than the window scrolls sideways
-local function MinSize()
-    local h = PAGE_H
-    for _, info in pairs(registry) do
-        if info.minH then h = math.max(h, info.minH) end
+local SCALES = { 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3 }
+local sizing = false
+-- pure: the scale of a first opening, the largest that leaves some room around the default window
+function ns.AutoScale(uiW, uiH)
+    for _, s in ipairs({ 1, 0.9, 0.8, 0.7 }) do
+        if DEFAULT_W * s <= uiW * 0.9 and DEFAULT_H * s <= uiH * 0.88 then return s end
     end
-    return sideW + VIEW_MIN, h
+    return 0.6
 end
-local function SavePlace()
+-- pure: wanted size, smallest size, room of the screen -> shown size (the screen wins over the smallest size)
+function ns.FitSize(w, h, minW, minH, roomW, roomH)
+    return math.min(roomW, math.max(minW, w)), math.min(roomH, math.max(minH, h))
+end
+-- pure: the top-left corner that keeps a w x h window inside the screen
+function ns.FitCorner(l, t, w, h, roomW, roomH)
+    return math.max(0, math.min(l, roomW - w)), math.max(h, math.min(t, roomH))
+end
+local function MinSize() return sideW + VIEW_MIN, WIN_MIN_H end
+-- the screen in the hub's units. Real scales: Free UI can set UIParent below the smallest scale of the game's setting
+local function Room()
+    local k = UIParent:GetEffectiveScale() / frame:GetEffectiveScale()
+    return (UIParent:GetWidth() or 0) * k, (UIParent:GetHeight() or 0) * k
+end
+local function Locked() return InCombatLockdown() and frame:IsProtected() end      -- holds secure /reload buttons
+local function SavePlace(withSize)
     if not frame or not FreeHubDB then return end
+    local s = frame:GetScale() or 1
     local l, t = frame:GetLeft(), frame:GetTop()
-    if l and t then FreeHubDB.left, FreeHubDB.top = l, t end
-    local w, h = frame:GetSize()
-    if w and h then FreeHubDB.w, FreeHubDB.h = w, h end
+    if l and t then FreeHubDB.left, FreeHubDB.top = l * s, t * s end
+    if withSize then
+        local w, h = frame:GetSize()
+        if w and h then FreeHubDB.w, FreeHubDB.h = w, h end
+    end
 end
-local function Place()
+-- shows the wanted size at the saved place, or with its corner at l, t (hub units), inside the screen
+local function FitWindow(l, t)
+    if not frame or sizing or Locked() then return end
+    local rw, rh = Room()
+    if rw < 100 or rh < 100 then return end          -- the screen is not measured yet
+    local mw, mh = MinSize()
+    local w, h = ns.FitSize(FreeHubDB.w or DEFAULT_W, FreeHubDB.h or DEFAULT_H, mw, mh, rw, rh)
+    if frame.SetResizeBounds then frame:SetResizeBounds(math.min(mw, rw), math.min(mh, rh), rw, rh)
+    elseif frame.SetMinResize then frame:SetMinResize(math.min(mw, rw), math.min(mh, rh)); frame:SetMaxResize(rw, rh) end
+    if not (l and t) and FreeHubDB.left and FreeHubDB.top then
+        local s = frame:GetScale() or 1
+        l, t = FreeHubDB.left / s, FreeHubDB.top / s
+    end
+    frame:SetSize(w, h)
     frame:ClearAllPoints()
-    if FreeHubDB.left and FreeHubDB.top then
-        frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", FreeHubDB.left, FreeHubDB.top)
+    if l and t then
+        l, t = ns.FitCorner(l, t, w, h, rw, rh)
+        frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
     else
         frame:SetPoint("CENTER")
     end
 end
-local function Resize(h)
-    -- only grows: room for an embedded addon of natural height h
-    local mw, mh = MinSize()
-    if h then mh = math.max(mh, h) end
-    if frame.SetResizeBounds then frame:SetResizeBounds(mw, mh)
-    elseif frame.SetMinResize then frame:SetMinResize(mw, mh) end
-    local cw, ch = frame:GetSize()
-    cw, ch = cw or DEFAULT_W, ch or DEFAULT_H
-    if cw < mw or ch < mh then
-        -- keep the top-left corner where it is
-        local l, t = frame:GetLeft(), frame:GetTop()
-        frame:SetSize(math.max(cw, mw), math.max(ch, mh))
-        if l and t then frame:ClearAllPoints(); frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t) end
-        SavePlace()
+
+-- thin lines: under one pixel of the screen, a 1-unit line can disappear. Lines of this window are kept at one pixel;
+-- an addon's options get theirs back when they leave it.
+local hair = setmetatable({}, { __mode = "k" })      -- [texture] = the thickness given here
+local function HairWidth()
+    local _, ph = 0, 0
+    if GetPhysicalScreenSize then _, ph = GetPhysicalScreenSize() end
+    if not ph or ph <= 0 then return 1 end
+    return math.max(1, 768 / ph / frame:GetEffectiveScale())
+end
+local function HairLines(f, v)
+    for _, r in ipairs({ f:GetRegions() }) do
+        if r.GetObjectType and r:GetObjectType() == "Texture" then
+            local was = hair[r] or 1
+            if was ~= v then
+                local w, h = r:GetSize()
+                if h and math.abs(h - was) < 0.01 then r:SetHeight(v); hair[r] = v
+                elseif w and math.abs(w - was) < 0.01 then r:SetWidth(v); hair[r] = v end
+            end
+        end
     end
+    for _, c in ipairs({ f:GetChildren() }) do HairLines(c, v) end
+end
+local function PaintHair()
+    if not frame or Locked() then return end
+    local v = HairWidth()
+    pcall(HairLines, side, v); pcall(HairLines, content, v)
 end
 
 local embeddedFrame, WalkFonts
 
--- sideways scroll ------------------------------------------------------
--- content is as wide as the window lets it, and never narrower than what is shown asks for
--- (child.fhNeedW(), LibFreeUI 8; child.fhNaturalW for the older ones). Free Hub moves it behind view.
-local scrollX, layingOut = 0, false
+-- scroll of the right part ----------------------------------------------
+-- content is as large as the window lets it, and never smaller than what is shown asks for: in width
+-- (child.fhNeedW(), LibFreeUI 8; child.fhNaturalW for the older ones) and, since 1.13, in height. Free Hub moves it
+-- behind view.
+local scrollX, scrollY, layingOut = 0, 0, false
+local page = {}             -- the product page (below)
 local function ContentNeed()
     if embeddedFrame then
         local ok, w = false, nil
@@ -237,29 +287,142 @@ local function ContentNeed()
     end
     return PAGE_MIN
 end
+-- the scrolling page on screen of a LibFreeUI window with a side list (its content carries navKey), or nil
+local function NavPage(f, depth)
+    for _, c in ipairs({ f:GetChildren() }) do
+        if c:IsShown() then
+            if c:GetObjectType() == "ScrollFrame" then
+                local ch = c:GetScrollChild()
+                if ch and ch.navKey then return c end
+            elseif depth > 0 and c.fhPage then
+                local sf = NavPage(c, depth - 1)
+                if sf then return sf end
+            end
+        end
+    end
+end
+-- Such a window can be lower than it was drawn: its pages scroll. It needs its side list, its footer and some lines.
+local PAGE_ROOM = 170
+local function NavNeed(f)
+    local sf = NavPage(f, 2)
+    if not sf then return nil end
+    local ft, fb, st, sb, sl = f:GetTop(), f:GetBottom(), sf:GetTop(), sf:GetBottom(), sf:GetLeft()
+    if not (ft and fb and st and sb and sl) or st - sb < 1 then return nil end
+    local low = ft - st + PAGE_ROOM
+    for _, c in ipairs({ sf:GetParent():GetChildren() }) do
+        if c:IsShown() and c:GetObjectType() == "Frame" and (c:GetRight() or math.huge) <= sl + 1 then
+            for _, b in ipairs({ c:GetChildren() }) do
+                if b:IsShown() and b:GetObjectType() == "Button" and b:GetBottom() then low = math.max(low, ft - b:GetBottom() + 8) end
+            end
+        end
+    end
+    return low + (sb - fb)
+end
+local function ContentNeedH(w)
+    if embeddedFrame then
+        local natural = embeddedFrame.fhNaturalH or (registry[embedded] and registry[embedded].minH) or PAGE_H
+        local ok, need = pcall(NavNeed, embeddedFrame)
+        return ok and need and math.min(need, natural) or natural
+    end
+    return page.NeedH and page.NeedH(w) or WIN_MIN_H
+end
+
+-- open drop-down lists: hidden when what is under them moves, and kept inside what is visible (FitList)
+local listSeen = setmetatable({}, { __mode = "k" })
+local function CloseLists()
+    for l in pairs(listSeen) do if l:GetFrameStrata() == "FULLSCREEN_DIALOG" and l:IsShown() then l:Hide() end end
+end
+local function Inside(f, top)
+    local n = 0
+    while f and n < 40 do
+        if f == top then return true end
+        f = f.GetParent and f:GetParent() or nil
+        n = n + 1
+    end
+    return false
+end
+-- LibFreeUI and Free Unit Frames put a list under its button, or above it. In a low window, or at the bottom of a
+-- small screen, neither may have the room: the list then slides over its button, so that every row can be reached.
+local function FitList(list)
+    if not frame or list:GetFrameStrata() ~= "FULLSCREEN_DIALOG" or not Inside(list, frame) then return end
+    local _, b = list:GetPoint(1)
+    if type(b) ~= "table" or not b.GetBottom then return end
+    local es = list:GetEffectiveScale()
+    local lo, hi = 0, UIParent:GetHeight() * UIParent:GetEffectiveScale() / es
+    if view.clipped and Inside(list, view) then
+        local k = view:GetEffectiveScale() / es
+        lo = math.max(lo, ((view:GetBottom() or 0) + (hbar:IsShown() and BAR_H or 0)) * k)
+        hi = math.min(hi, (view:GetTop() or hi) * k)
+    end
+    local top, bottom, h = list:GetTop(), list:GetBottom(), list:GetHeight()
+    if not (top and bottom) or (bottom >= lo - 0.5 and top <= hi + 0.5) then return end
+    local k = b:GetEffectiveScale() / es
+    local bt, bb = (b:GetTop() or 0) * k, (b:GetBottom() or 0) * k
+    list:ClearAllPoints()
+    if bb - 2 - h >= lo then list:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, -2)
+    elseif bt + 2 + h <= hi then list:SetPoint("BOTTOMLEFT", b, "TOPLEFT", 0, 2)
+    else list:SetPoint("TOPLEFT", b, "BOTTOMLEFT", 0, math.min(hi, math.max(lo + h, bb - 2)) - bb) end
+end
+local function WatchLists(f)
+    for _, c in ipairs({ f:GetChildren() }) do
+        if not listSeen[c] and c:GetObjectType() == "Frame" then
+            listSeen[c] = true
+            c:HookScript("OnShow", FitList)       -- its strata tells a list from a page, once it is open
+        end
+    end
+end
+
+local function PlaceBar(bar, over, vertical, seen, all, scroll)
+    bar:SetShown(over)
+    if not over then return end
+    local len = vertical and bar:GetHeight() or bar:GetWidth()
+    if not len or len < 1 then len = seen end
+    local th = math.min(len, math.max(40, len * seen / all))
+    local at = (len - th) * scroll / math.max(1, all - seen)
+    bar.thumb:ClearAllPoints()
+    if vertical then bar.thumb:SetHeight(th); bar.thumb:SetPoint("TOP", bar, "TOP", 0, -at)
+    else bar.thumb:SetWidth(th); bar.thumb:SetPoint("LEFT", bar, "LEFT", at, 0) end
+    bar.perPixel = (all - seen) / math.max(1, len - th)
+end
+local function LayoutPass()
+    local fw, fh = view:GetWidth() or 0, view:GetHeight() or 0
+    local vw, vh = fw, fh
+    local needW, needH = ContentNeed(), ContentNeedH(fw)
+    local overW = needW > vw + 0.5
+    if overW then vh = fh - BAR_H end
+    local overH = needH > vh + (overW and BAR_H or 0) + 0.5      -- the width bar alone does not call for a height bar
+    if overH then
+        vw = fw - BAR_H
+        if not overW and needW > vw + 0.5 then overW = true; vh = fh - BAR_H end
+    end
+    local w, h = math.max(needW, vw), overH and math.max(needH, vh) or vh
+    scrollX = math.max(0, math.min(scrollX, w - vw))
+    scrollY = math.max(0, math.min(scrollY, h - vh))
+    view.clipped = overW or overH
+    view:SetClipsChildren(view.clipped)      -- only then: an addon's own pop-ups may stick out of the window
+    content:ClearAllPoints()
+    content:SetPoint("TOPLEFT", view, "TOPLEFT", -scrollX, scrollY)
+    content:SetSize(math.max(1, w), math.max(1, h))
+    content:EnableMouseWheel(overH)
+    PlaceBar(hbar, overW, false, vw, w, scrollX)
+    PlaceBar(vbar, overH, true, vh, h, scrollY)
+    return needH
+end
 local function LayoutView()
     if not view or layingOut then return end
     if InCombatLockdown() and content:IsProtected() then return end      -- holds secure /reload buttons
     layingOut = true
-    local vw, vh = view:GetWidth() or 0, view:GetHeight() or 0
-    local need = ContentNeed()
-    local over = need > vw + 0.5
-    local w, h = over and need or vw, over and vh - BAR_H or vh
-    scrollX = math.max(0, math.min(scrollX, w - vw))
-    view:SetClipsChildren(over)      -- only then: an addon's own pop-ups may stick out of the window
-    content:ClearAllPoints()
-    content:SetPoint("TOPLEFT", view, "TOPLEFT", -scrollX, 0)
-    content:SetSize(math.max(1, w), math.max(1, h))
-    hbar:SetShown(over)
-    if over then
-        local tw = hbar:GetWidth() or vw
-        local th = math.max(40, tw * vw / w)
-        hbar.thumb:SetWidth(th)
-        hbar.thumb:ClearAllPoints()
-        hbar.thumb:SetPoint("LEFT", hbar, "LEFT", (tw - th) * scrollX / (w - vw), 0)
-        hbar.perPixel = (w - vw) / math.max(1, tw - th)
-    end
+    local need = LayoutPass()
+    -- the height is measured on the page itself: once more when its new size changed the answer
+    if math.abs(ContentNeedH(view:GetWidth() or 0) - need) > 0.5 then LayoutPass() end
+    if embeddedFrame then WatchLists(embeddedFrame) end
+    for _, c in ipairs({ frame:GetChildren() }) do if c ~= side and c ~= view then WatchLists(c) end end   -- a preview beside the window
     layingOut = false
+end
+local function ScrollTo(x, y)
+    CloseLists()
+    scrollX, scrollY = x or scrollX, y or scrollY
+    LayoutView()
 end
 -- an embedded addon shows another page: it may need another width
 function FreeHub:Relayout() if frame and frame:IsShown() then LayoutView() end end
@@ -279,7 +442,10 @@ function FreeHub:BringToFront(f)
 end
 local function Unembed()
     -- the options go back to their addon: give them their own font back (it only changes inside the hub)
-    if embeddedFrame then pcall(WalkFonts, embeddedFrame, nil, 0); embeddedFrame = nil; scrollX = 0 end
+    if embeddedFrame then pcall(WalkFonts, embeddedFrame, nil, 0); pcall(HairLines, embeddedFrame, 1)
+        if embeddedFrame.fhClamped then embeddedFrame:SetClampedToScreen(true); embeddedFrame.fhClamped = nil end
+        embeddedFrame = nil; scrollX, scrollY = 0, 0
+    end
     if embedded and registry[embedded] and registry[embedded].unembed then
         pcall(registry[embedded].unembed)
     end
@@ -401,7 +567,6 @@ local function ApplyMenuFont()
 end
 
 -- product page -------------------------------------------------------
-local page = {}
 local function BuildPage()
     local p = CreateFrame("Frame", nil, content)
     p:SetAllPoints()
@@ -435,7 +600,7 @@ local function BuildPage()
         b:SetSize(b.label:GetStringWidth() + 4, 30)
         b:SetPoint("TOPLEFT", tx, tabY)
         b.under = Fill(b, C.accent, "ARTWORK"); b.under:SetHeight(2); b.under:SetPoint("BOTTOMLEFT", 0, -1); b.under:SetPoint("BOTTOMRIGHT", 0, -1)
-        b:SetScript("OnClick", function() page.tab = t[1]; page.Refresh() end)
+        b:SetScript("OnClick", function() page.tab = t[1]; page.Refresh(); LayoutView() end)
         page.tabs[t[1]] = b
         tx = tx + b:GetWidth() + 26
     end
@@ -499,12 +664,19 @@ local function BuildPage()
         page.thumbs[i] = b
     end
     PlaceThumbs(PAGE_W)
+    -- the height this page needs at a width: the whole gallery, or some lines of the text (it scrolls by itself)
+    function page.NeedH(w)
+        if page.tab ~= "gallery" then return 46 - tabY + 150 + 66 end
+        local n = page.entry and page.entry.gallery and math.min(6, #page.entry.gallery) or 0
+        local per = math.max(1, math.min(3, math.floor((w - 48 + 9) / (TW + 9))))
+        return 46 - tabY + math.max(1, math.ceil(n / per)) * (TH + 9) + 70
+    end
     local noImg = Text(gal, 13, C.muted); noImg:SetPoint("TOPLEFT"); noImg:SetText("No pictures yet.")
     page.noImg = noImg
 
     -- lightbox
     local lb = CreateFrame("Button", nil, p)
-    lb:SetAllPoints(content)
+    lb:SetAllPoints(view)
     lb:SetFrameLevel(p:GetFrameLevel() + 20)
     local lbbg = Fill(lb, { 0, 0, 0, 0.88 }); lbbg:SetAllPoints()
     local img = lb:CreateTexture(nil, "ARTWORK"); img:SetSize(PAGE_W - 80, (PAGE_W - 80) / 2); img:SetPoint("CENTER", 0, 10)
@@ -548,13 +720,18 @@ local function BuildPage()
     end
 
     -- follow the window size
+    local function fitImage()
+        local iw = math.max(100, math.min((view:GetWidth() or PAGE_W) - 120, 2 * ((view:GetHeight() or PAGE_H) - 120)))
+        img:SetSize(iw, iw / 2)
+        count:SetWidth(iw)
+    end
+    count:SetJustifyH("CENTER")
+    lb:SetScript("OnSizeChanged", fitImage); lb:SetScript("OnShow", fitImage)
     p:SetScript("OnSizeChanged", function(_, w, h)
         w = w or PAGE_W
         summary:SetWidth(math.max(200, w - 280))
         PlaceThumbs(w)
         if page.ovChild then page.ovChild:SetWidth(math.max(200, w - 54)) end
-        local iw = math.min(w - 120, 2 * ((h or PAGE_H) - 120))
-        img:SetSize(iw, iw / 2)
         if page.entry and page.Refresh then page.Refresh() end
     end)
 
@@ -933,6 +1110,7 @@ local function RevealText(it)
             end
             f = f.GetParent and f:GetParent() or nil
         end
+        if vbar:IsShown() and content:GetTop() and fs:GetTop() then ScrollTo(nil, content:GetTop() - fs:GetTop() - 60) end
     end)
     local r, g, b, a = fs:GetTextColor()
     fs:SetTextColor(unpack(C.accent))
@@ -1063,13 +1241,21 @@ local function RefreshSidebar()
     if side.apply then
         side.apply:SetShown(n > 0); side.apply.label:SetText(mini and "Apply (" .. n .. ")" or "Apply " .. n .. " change" .. (n > 1 and "s" or "") .. " and reload")
         if side.applySecure and not InCombatLockdown() then side.applySecure:SetShown(n > 0) end
-        if side.setupBtn then side.setupBtn:SetShown(n == 0 and not mini) end
+        if side.setupBtn then side.setupBtn:SetShown(n == 0); side.scalePick:SetShown(n == 0) end
         -- folded: the block keeps "Unlock all", and the apply button while it is needed
-        if mini and side.miniPending ~= (n > 0) then side.miniPending = n > 0; side.FitFooter(); return RefreshSidebar() end
+        if side.footPending ~= (n > 0) then side.footPending = n > 0; side.FitFooter(); return RefreshSidebar() end
     end
     local total = (TOP + (side.scroll or 0)) - y
     side.maxScroll = math.max(0, total - (TOP - bottom) + 8)
     if (side.scroll or 0) > side.maxScroll then side.scroll = side.maxScroll; return RefreshSidebar() end
+    -- a slim bar when the list is longer than its room (mouse wheel)
+    side.bar:SetShown(side.maxScroll > 8)
+    if side.maxScroll > 8 then
+        local len, all = TOP - bottom, TOP - bottom + side.maxScroll
+        local h = math.max(20, len * len / all)
+        side.bar:SetHeight(h); side.bar:ClearAllPoints()
+        side.bar:SetPoint("TOPRIGHT", side, "TOPRIGHT", -2, TOP - (len - h) * (side.scroll or 0) / side.maxScroll)
+    end
 end
 -- folds or unfolds the sidebar; the right part keeps its width, so the window follows
 -- atLogin: the saved width of the window and of the folded sidebar are used as they are
@@ -1083,10 +1269,9 @@ local function FoldSidebar(on, atLogin)
     side.FitFooter()
     if was ~= sideW and not atLogin then
         local l, t = frame:GetLeft(), frame:GetTop()
-        local mw, mh = MinSize()
-        if frame.SetResizeBounds then frame:SetResizeBounds(mw, mh) elseif frame.SetMinResize then frame:SetMinResize(mw, mh) end
-        frame:SetWidth(math.max(mw, (frame:GetWidth() or DEFAULT_W) + sideW - was))
-        if l and t then frame:ClearAllPoints(); frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t) end
+        FreeHubDB.w = (FreeHubDB.w or DEFAULT_W) + sideW - was
+        FreeHubDB.h = FreeHubDB.h or DEFAULT_H
+        FitWindow(l, t)
         SavePlace()
     end
     RefreshSidebar()
@@ -1106,10 +1291,12 @@ function Select(id, forceOptions)
         local ok, child = pcall(reg.embed, content)
         if ok and child then
             embedded, embeddedFrame = id, child
-            scrollX = 0
+            -- wider than the window, it may reach past the screen: the game must not push it back (its left part was cut)
+            if not child.IsClampedToScreen or child:IsClampedToScreen() then child.fhClamped = true; child:SetClampedToScreen(false) end
+            scrollX, scrollY = 0, 0
             IndexOptions(id, child)
-            Resize(child.fhNaturalH)
             LayoutView()
+            PaintHair()
             RefreshSidebar()
             if menuPath then FontPass(true) end
             return
@@ -1118,9 +1305,9 @@ function Select(id, forceOptions)
         if reg.unembed then pcall(reg.unembed) end
         if not ok and geterrorhandler then geterrorhandler()(child) end
     end
-    scrollX = 0
+    scrollX, scrollY = 0, 0
     LayoutView()
-    if e then ShowPage(e) end
+    if e then ShowPage(e); LayoutView(); PaintHair() end
     RefreshSidebar()
     if menuPath then FontPass(true) end
 end
@@ -1151,8 +1338,11 @@ local function Build()
     frame:SetMovable(true)
     frame:SetResizable(true)
     frame:EnableMouse(true)
+    -- 1.13: a first opening picks a scale that suits the screen; a window from before keeps its look
+    FreeHubDB.scale = tonumber(FreeHubDB.scale) or (FreeHubDB.w and 1) or ns.AutoScale(UIParent:GetWidth(), UIParent:GetHeight())
+    frame:SetScale(FreeHubDB.scale)
     frame:SetSize(FreeHubDB.w or DEFAULT_W, FreeHubDB.h or DEFAULT_H)
-    Place()
+    frame:SetPoint("CENTER")
     if frame.SetDontSavePosition then frame:SetDontSavePosition(true) end
     tinsert(UISpecialFrames, "FreeHubFrame")
     local shadow = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
@@ -1206,7 +1396,7 @@ local function Build()
         GameTooltip:Show()
     end)
     fold:SetScript("OnLeave", function() fa:SetVertexColor(unpack(C.dim)); fb:SetVertexColor(unpack(C.dim)); GameTooltip:Hide() end)
-    fold:SetScript("OnClick", function() side.scroll = 0; side.fontList:Hide(); FoldSidebar(not FreeHubDB.sideFolded); GameTooltip:Hide() end)
+    fold:SetScript("OnClick", function() side.scroll = 0; side.fontList:Hide(); side.scaleList:Hide(); FoldSidebar(not FreeHubDB.sideFolded); GameTooltip:Hide() end)
     side.fold = fold
 
     -- search box: looks in the options of the addons shown so far (see IndexOptions)
@@ -1247,7 +1437,8 @@ local function Build()
         side.scroll = math.max(0, math.min(side.maxScroll or 0, (side.scroll or 0) - d * 50))
         RefreshSidebar()
     end)
-    side:HookScript("OnSizeChanged", function() if frame and frame:IsShown() then RefreshSidebar() end end)
+    side:HookScript("OnSizeChanged", function() if side.apply and frame:IsShown() then side.FitFooter(); RefreshSidebar() end end)
+    side.bar = Fill(side, C.accent, "OVERLAY"); side.bar:SetWidth(3); side.bar:Hide()
     for _, e in ipairs(ns.CATALOG) do if e.id ~= ADDON then   -- Free Hub itself: the title above opens its page
         local b = CreateFrame("Button", nil, side)
         b:SetSize(SIDE_W - 16, 24)
@@ -1279,25 +1470,41 @@ local function Build()
 
     -- sidebar footer: settings
     local sf = CreateFrame("Frame", nil, side); sf:SetPoint("BOTTOMLEFT", 0, 0); sf:SetPoint("BOTTOMRIGHT", -1, 0); sf:SetHeight(190)
-    side.full = {}     -- what the folded sidebar hides
+    -- 1.13: in a low window the settings fold behind one line ("Settings"), to leave the room to the addon list
+    local set = CreateFrame("Frame", nil, sf); set:SetHeight(148)
+    local more = CreateFrame("Button", nil, sf); more:SetSize(SIDE_W - 24, 20); more:SetPoint("TOPLEFT", 12, -6)
+    local mtext = Text(more, 11, C.dim); mtext:SetPoint("LEFT"); mtext:SetText("Settings")
+    local marrow = Text(more, 10, C.muted); marrow:SetPoint("RIGHT", -4, 0)
+    more:SetScript("OnEnter", function() mtext:SetTextColor(unpack(C.accent)) end)
+    more:SetScript("OnLeave", function() mtext:SetTextColor(unpack(C.dim)) end)
+    more:SetScript("OnClick", function()
+        side.setOpen = not side.setOpen
+        side.fontList:Hide(); side.scaleList:Hide()
+        side.FitFooter(); RefreshSidebar()
+    end)
     function side.FitFooter()
         local mini = FreeHubDB.sideFolded and true or false
-        for _, w in ipairs(side.full) do w:SetShown(not mini) end
+        local short = not mini and (side:GetHeight() or DEFAULT_H) < SHORT
+        local shut = mini or (short and not side.setOpen)
         local n = PendingCount()
-        sf:SetHeight(mini and (n > 0 and 78 or 44) or 190)
+        more:SetShown(short); marrow:SetText(side.setOpen and "v" or ">")
+        set:SetShown(not shut)
+        set:ClearAllPoints(); set:SetPoint("TOPLEFT", 0, short and -22 or 0); set:SetPoint("TOPRIGHT", 0, short and -22 or 0)
+        local y = mini and -10 or shut and -30 or short and -140 or -118      -- the apply button
+        sf:SetHeight(mini and (n > 0 and 78 or 44) or shut and (n > 0 and 98 or 64) or short and 212 or 190)
         side.apply:ClearAllPoints()
-        side.apply:SetPoint("TOPLEFT", 12, mini and -10 or -118); side.apply:SetPoint("RIGHT", -11, 0)
+        side.apply:SetPoint("TOPLEFT", 12, y); side.apply:SetPoint("RIGHT", -11, 0)
         side.unlockAll.paint()
         side.fold.paint()
     end
     side.footer = sf   -- RefreshSidebar keeps the addon list above this block
     local sfl = Fill(sf, { 1, 1, 1, 0.06 }, "BORDER"); sfl:SetHeight(1); sfl:SetPoint("TOPLEFT"); sfl:SetPoint("TOPRIGHT")
-    local function toggleRow(y, label, get, set)
-        local r = CreateFrame("Button", nil, sf); r:SetSize(SIDE_W - 24, 22); r:SetPoint("TOPLEFT", 12, y)
+    local function toggleRow(y, label, get, put)
+        local r = CreateFrame("Button", nil, set); r:SetSize(SIDE_W - 24, 22); r:SetPoint("TOPLEFT", 12, y)
         local box = r:CreateTexture(nil, "ARTWORK"); box:SetSize(12, 12); box:SetPoint("LEFT"); box:SetTexture(WHITE)
         local l = Text(r, 11, C.dim); l:SetPoint("LEFT", box, "RIGHT", 8, 0); l:SetPoint("RIGHT"); l:SetWordWrap(false); l:SetText(label)
         local function paint() box:SetVertexColor(unpack(get() and C.accent or C.control)) end
-        r:SetScript("OnClick", function() set(not get()); paint() end)
+        r:SetScript("OnClick", function() put(not get()); paint() end)
         r.paint = paint
         return r
     end
@@ -1341,9 +1548,9 @@ local function Build()
     side.unlockAll = { paint = upaint }
 
     -- menu font: a drop-down (each font shown in itself, opens upwards) and the size offset
-    local fcap = Text(sf, 11, C.dim); fcap:SetPoint("TOPLEFT", 12, -66); fcap:SetText("Menu font")
-    local fsize = Text(sf, 11, C.muted); fsize:SetPoint("TOPRIGHT", -12, -66); fsize:SetJustifyH("RIGHT")
-    local pick = CreateFrame("Button", nil, sf); pick:SetHeight(24)
+    local fcap = Text(set, 11, C.dim); fcap:SetPoint("TOPLEFT", 12, -66); fcap:SetText("Menu font")
+    local fsize = Text(set, 11, C.muted); fsize:SetPoint("TOPRIGHT", -12, -66); fsize:SetJustifyH("RIGHT")
+    local pick = CreateFrame("Button", nil, set); pick:SetHeight(24)
     pick:SetPoint("TOPLEFT", 12, -84); pick:SetPoint("TOPRIGHT", -68, -84)
     local pbg = Fill(pick, C.control); pbg:SetAllPoints(); Border(pick, 0.08)
     local pval = Text(pick, 12, C.text); pval:SetPoint("LEFT", 8, 0); pval:SetPoint("RIGHT", -20, 0); pval:SetWordWrap(false)
@@ -1351,7 +1558,7 @@ local function Build()
     pick:SetScript("OnEnter", function() pbg:SetVertexColor(unpack(C.hover)) end)
     pick:SetScript("OnLeave", function() pbg:SetVertexColor(unpack(C.control)) end)
     local function sizeButton(label, x, dir)
-        local b = Button(sf, label, 26, false, function()
+        local b = Button(set, label, 26, false, function()
             local v = math.max(-3, math.min(3, (tonumber(FreeHubDB.menuFontSize) or 0) + dir))
             FreeHubDB.menuFontSize = (v ~= 0) and v or nil
             ApplyMenuFont()
@@ -1361,17 +1568,66 @@ local function Build()
     end
     local minus, plus = sizeButton("-", -40, -1), sizeButton("+", -12, 1)
     -- setup wizard (Setup.lua): scale, game settings, chat windows
-    local setupBtn = Button(sf, "Setup wizard", SIDE_W - 24, false, function()
+    local setupBtn = Button(set, "Setup wizard", 98, false, function()
         frame:Hide()
         if FreeHubSetup and FreeHubSetup.Show then FreeHubSetup.Show() end
     end)
     setupBtn:SetHeight(24); setupBtn:SetPoint("TOPLEFT", 12, -118)
     side.setupBtn = setupBtn
-    for _, w in ipairs({ side.optMinimap, side.optPage, fcap, fsize, pick, minus, plus }) do side.full[#side.full + 1] = w end
+    -- 1.13: the scale of this window only. A list, so that nothing moves under the mouse while choosing
+    local sp = CreateFrame("Button", nil, set); sp:SetHeight(24)
+    sp:SetPoint("TOPLEFT", 116, -118); sp:SetPoint("RIGHT", -12, 0)
+    local spbg = Fill(sp, C.control); spbg:SetAllPoints(); Border(sp, 0.08)
+    local spt = Text(sp, 12, C.text); spt:SetPoint("LEFT", 8, 0); spt:SetWordWrap(false)
+    local spa = Text(sp, 11, C.dim); spa:SetPoint("RIGHT", -7, 0); spa:SetText("^")
+    sp:SetScript("OnEnter", function(self)
+        spbg:SetVertexColor(unpack(C.hover))
+        if side.scaleList:IsShown() then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Scale of the Free Hub window", 1, 0.54, 0.24)
+        GameTooltip:AddLine("Only this window. Drag its bottom-right corner to change its width and height.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end)
+    sp:SetScript("OnLeave", function() spbg:SetVertexColor(unpack(C.control)); GameTooltip:Hide() end)
+    function sp.paint() spt:SetText(string.format("Scale %d%%", math.floor((FreeHubDB.scale or 1) * 100 + 0.5))) end
+    side.scalePick = sp
     local apply = Button(sf, "Apply and reload", SIDE_W - 24, true, function() end)
     apply:SetHeight(24); apply:SetPoint("TOPLEFT", 12, -118); apply:Hide()
     side.apply = apply
     side.applySecure = FreeHub:ReloadOverlay(apply, ApplyPending)
+
+    local slist = CreateFrame("Frame", nil, frame)
+    slist:SetFrameStrata("FULLSCREEN_DIALOG"); slist:EnableMouse(true); slist:Hide()
+    slist:SetSize(130, (#SCALES + 1) * 22 + 2)
+    local slbg = Fill(slist, { 0.11, 0.115, 0.13, 1 }); slbg:SetAllPoints(); Border(slist, 0.12)
+    local srows = {}
+    for i = 1, #SCALES + 1 do
+        local v = SCALES[#SCALES + 1 - i]        -- the largest on top; the last row has none: back to the default
+        local r = CreateFrame("Button", nil, slist); r:SetHeight(22)
+        r:SetPoint("TOPLEFT", 1, -1 - (i - 1) * 22); r:SetPoint("TOPRIGHT", -1, -1 - (i - 1) * 22)
+        r.hl = Fill(r, { 1, 1, 1, 0.08 }, "ARTWORK"); r.hl:SetAllPoints(); r.hl:Hide()
+        r.text = Text(r, 12, C.text); r.text:SetPoint("LEFT", 8, 0); r.text:SetPoint("RIGHT", -4, 0); r.text:SetWordWrap(false)
+        r.text:SetText(v and string.format("%d%%", v * 100 + 0.5) or "Default size")
+        r.value = v
+        r:SetScript("OnEnter", function(self) self.hl:Show() end)
+        r:SetScript("OnLeave", function(self) self.hl:Hide() end)
+        r:SetScript("OnClick", function() slist:Hide(); if v then FreeHub:SetWindowScale(v) else FreeHub:ResetWindow() end end)
+        srows[i] = r
+    end
+    do local L = LibStub and LibStub("LibFreeUI-1.0", true); if L and L.ListMouse then L.ListMouse(slist, srows) end end
+    sp:SetScript("OnClick", function()
+        if slist:IsShown() then slist:Hide(); return end
+        GameTooltip:Hide(); side.fontList:Hide()
+        slist:SetFrameStrata("FULLSCREEN_DIALOG")
+        slist:SetFrameLevel(frame:GetFrameLevel() + 100)
+        for _, r in ipairs(srows) do
+            r:SetFrameLevel(slist:GetFrameLevel() + 2)     -- above the list, or it takes their clicks
+            r.text:SetTextColor(unpack(r.value and math.abs(r.value - (FreeHubDB.scale or 1)) < 0.01 and C.accent or C.text))
+        end
+        slist:ClearAllPoints(); slist:SetPoint("BOTTOMLEFT", sp, "TOPLEFT", 0, 2)
+        slist:Show()
+    end)
+    side.scaleList = slist
 
     local function FontItems()
         local out = { { key = false, label = "Default (Arial Narrow)", path = FONT } }
@@ -1439,6 +1695,8 @@ local function Build()
     list:SetScript("OnMouseWheel", function(_, d) offset = offset - d * 3; render() end)
     pick:SetScript("OnClick", function()
         if list:IsShown() then list:Hide(); return end
+        side.scaleList:Hide()
+        list:ClearAllPoints(); list:SetPoint("BOTTOMLEFT", pick, "TOPLEFT", 0, 2)
         offset = 0
         for i, it in ipairs(FontItems()) do if it.key == (FreeHubDB.menuFont or false) then offset = math.max(0, i - 6) end end
         list:SetFrameLevel(frame:GetFrameLevel() + 100)
@@ -1464,35 +1722,52 @@ local function Build()
     view = CreateFrame("Frame", nil, frame)
     view:SetPoint("TOPLEFT", SIDE_W, 0); view:SetPoint("BOTTOMRIGHT")
     content = CreateFrame("Frame", nil, view)
-    -- the sideways scroll bar: drag it, click beside it, or use the mouse wheel over it
-    hbar = CreateFrame("Button", nil, frame)
-    hbar:SetPoint("BOTTOMLEFT", view, "BOTTOMLEFT", 8, 0); hbar:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", -26, 0); hbar:SetHeight(BAR_H)
-    hbar:SetFrameLevel(frame:GetFrameLevel() + 50)
-    local htrack = Fill(hbar, { 1, 1, 1, 0.06 }, "ARTWORK"); htrack:SetHeight(4); htrack:SetPoint("LEFT"); htrack:SetPoint("RIGHT")
-    local thumb = CreateFrame("Button", nil, hbar); thumb:SetHeight(BAR_H)
-    local tfill = Fill(thumb, C.accent, "ARTWORK"); tfill:SetHeight(4); tfill:SetPoint("LEFT"); tfill:SetPoint("RIGHT")
-    hbar.thumb = thumb
-    local function CursorX() return (GetCursorPosition()) / hbar:GetEffectiveScale() end
-    local function Release(self) self:SetScript("OnUpdate", nil); tfill:SetVertexColor(unpack(C.accent)) end
-    thumb:SetScript("OnMouseDown", function(self)
-        local x0, s0 = CursorX(), scrollX
-        tfill:SetVertexColor(unpack(C.accentHi))
-        self:SetScript("OnUpdate", function()
-            if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then Release(self); return end
-            scrollX = s0 + (CursorX() - x0) * (hbar.perPixel or 1)
-            LayoutView()
+    -- the scroll bars: drag them, click beside the thumb, or use the mouse wheel over them
+    local function Bar(vertical)
+        local bar = CreateFrame("Button", nil, frame)
+        bar:SetFrameLevel(frame:GetFrameLevel() + 50)
+        local track = Fill(bar, { 1, 1, 1, 0.06 }, "ARTWORK")
+        local thumb = CreateFrame("Button", nil, bar)
+        local tfill = Fill(thumb, C.accent, "ARTWORK")
+        if vertical then
+            bar:SetPoint("TOPRIGHT", view, "TOPRIGHT", 0, -46); bar:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", 0, 26); bar:SetWidth(BAR_H)
+            track:SetWidth(4); track:SetPoint("TOP"); track:SetPoint("BOTTOM"); thumb:SetWidth(BAR_H)
+            tfill:SetWidth(4); tfill:SetPoint("TOP"); tfill:SetPoint("BOTTOM")
+        else
+            bar:SetPoint("BOTTOMLEFT", view, "BOTTOMLEFT", 8, 0); bar:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", -26, 0); bar:SetHeight(BAR_H)
+            track:SetHeight(4); track:SetPoint("LEFT"); track:SetPoint("RIGHT"); thumb:SetHeight(BAR_H)
+            tfill:SetHeight(4); tfill:SetPoint("LEFT"); tfill:SetPoint("RIGHT")
+        end
+        bar.thumb = thumb
+        -- the way along the bar, in its own units, whatever the scale of the window
+        local function Cursor()
+            local x, y = GetCursorPosition()
+            return (vertical and -y or x) / bar:GetEffectiveScale()
+        end
+        local function Move(v) if vertical then ScrollTo(nil, v) else ScrollTo(v) end end
+        local function At() return vertical and scrollY or scrollX end
+        local function Release(self) self:SetScript("OnUpdate", nil); tfill:SetVertexColor(unpack(C.accent)) end
+        thumb:SetScript("OnMouseDown", function(self)
+            local c0, s0 = Cursor(), At()
+            tfill:SetVertexColor(unpack(C.accentHi))
+            self:SetScript("OnUpdate", function()
+                if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then Release(self); return end
+                Move(s0 + (Cursor() - c0) * (bar.perPixel or 1))
+            end)
         end)
-    end)
-    thumb:SetScript("OnMouseUp", Release)
-    thumb:SetScript("OnHide", Release)
-    hbar:SetScript("OnClick", function()
-        local dir = CursorX() < (thumb:GetLeft() or 0) and -1 or 1
-        scrollX = scrollX + dir * (view:GetWidth() or 0) * 0.8
-        LayoutView()
-    end)
-    hbar:EnableMouseWheel(true)
-    hbar:SetScript("OnMouseWheel", function(_, d) scrollX = scrollX - d * 60; LayoutView() end)
-    hbar:Hide()
+        thumb:SetScript("OnMouseUp", Release)
+        thumb:SetScript("OnHide", Release)
+        bar:SetScript("OnClick", function()
+            local start = vertical and -(thumb:GetTop() or 0) or (thumb:GetLeft() or 0)
+            Move(At() + (Cursor() < start and -1 or 1) * ((vertical and view:GetHeight() or view:GetWidth()) or 0) * 0.8)
+        end)
+        bar:EnableMouseWheel(true)
+        bar:SetScript("OnMouseWheel", function(_, d) Move(At() - d * 60) end)
+        bar:Hide()
+        return bar
+    end
+    hbar, vbar = Bar(false), Bar(true)
+    content:SetScript("OnMouseWheel", function(_, d) ScrollTo(nil, scrollY - d * 60) end)      -- on only when the height scrolls
     view:SetScript("OnSizeChanged", LayoutView)
 
     local close = CreateFrame("Button", nil, frame); close:SetSize(26, 26); close:SetPoint("TOPRIGHT", -10, -12)
@@ -1504,6 +1779,8 @@ local function Build()
     close:SetScript("OnClick", function() frame:Hide() end)
 
     frame:SetScript("OnShow", function()
+        FitWindow()                              -- the resolution or the interface scale may have changed
+        side.FitFooter(); side.scalePick.paint()
         side.optMinimap.paint(); side.optPage.paint(); if side.unlockAll then side.unlockAll.paint() end
         menuPath, menuDelta = MenuFontTarget()   -- fonts of other addons may have been registered since
         side.fontPick.paint()
@@ -1535,17 +1812,75 @@ local function Build()
         grip["d" .. i] = d
     end
     local function gripColor(c) for i = 1, 3 do grip["d" .. i]:SetVertexColor(unpack(c)) end end
-    grip:SetScript("OnEnter", function() gripColor(C.accent) end)
-    grip:SetScript("OnLeave", function() gripColor(C.muted) end)
-    grip:SetScript("OnMouseDown", function() frame:StartSizing("BOTTOMRIGHT") end)
-    grip:SetScript("OnMouseUp", function() frame:StopMovingOrSizing(); SavePlace() end)
+    grip:SetScript("OnEnter", function(self)
+        gripColor(C.accent)
+        GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+        GameTooltip:AddLine("Drag: width and height", 1, 1, 1)
+        GameTooltip:AddLine("Right-click: default size", 0.8, 0.8, 0.8)
+        GameTooltip:Show()
+    end)
+    grip:SetScript("OnLeave", function() gripColor(C.muted); GameTooltip:Hide() end)
+    local function EndSizing()
+        if not sizing then return end
+        frame:StopMovingOrSizing()
+        sizing = false
+        SavePlace(true)
+    end
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" or Locked() then return end
+        GameTooltip:Hide(); CloseLists(); side.fontList:Hide(); side.scaleList:Hide()
+        sizing = true
+        frame:StartSizing("BOTTOMRIGHT")
+    end)
+    grip:SetScript("OnMouseUp", function(_, button)
+        if button == "RightButton" and not sizing then FreeHub:ResetWindow() else EndSizing() end
+    end)
 
     -- an embedded addon moves the hub from its own header: remember where it went
     if hooksecurefunc then hooksecurefunc(frame, "StopMovingOrSizing", function() SavePlace() end) end
-    frame:SetScript("OnHide", function() SavePlace(); side.fontList:Hide(); Unembed() end)
+    frame:SetScript("OnHide", function() EndSizing(); SavePlace(); side.fontList:Hide(); side.scaleList:Hide(); Unembed() end)
     if FreeHubDB.sideFolded then FoldSidebar(true, true) else side.FitFooter() end
-    Resize()
+    FitWindow()
+    -- the resolution or the interface scale changes while the window is open
+    local screen = CreateFrame("Frame", nil, UIParent); screen:SetAllPoints(UIParent)
+    screen:SetScript("OnSizeChanged", function()
+        C_Timer.After(0, function() if frame:IsShown() then FitWindow(); LayoutView(); PaintHair() end end)
+    end)
     frame:Hide()
+end
+
+-- the scale of this window (1 = 100 %). The scale button stays under the mouse, unless the screen has no room for that.
+function FreeHub:SetWindowScale(v)
+    if not frame then Build() end
+    if Locked() then print("|cffff8a3dFree Hub|r: the scale can change after this fight.") return end
+    local old = frame:GetScale() or 1
+    local px, py = side.scalePick:GetCenter()
+    local l, b = frame:GetLeft(), frame:GetBottom()
+    FreeHubDB.scale = v
+    frame:SetScale(v)
+    if px and py and l and b then
+        local rw, rh = Room()
+        local mw, mh = MinSize()
+        local _, h = ns.FitSize(FreeHubDB.w or DEFAULT_W, FreeHubDB.h or DEFAULT_H, mw, mh, rw, rh)
+        FitWindow(px * old / v - (px - l), py * old / v - (py - b) + h)
+    else
+        FitWindow()
+    end
+    SavePlace()
+    LayoutView(); PaintHair()
+    side.scalePick.paint()
+end
+-- the size, scale and place of a first opening
+function FreeHub:ResetWindow()
+    if not frame then Build() end
+    if Locked() then print("|cffff8a3dFree Hub|r: the size can change after this fight.") return end
+    FreeHubDB.w, FreeHubDB.h, FreeHubDB.left, FreeHubDB.top = nil, nil, nil, nil
+    if FreeHubDB.sideFolded then FreeHubDB.w = DEFAULT_W + sideW - SIDE_W end
+    FreeHubDB.scale = ns.AutoScale(UIParent:GetWidth(), UIParent:GetHeight())
+    frame:SetScale(FreeHubDB.scale)
+    FitWindow()
+    LayoutView(); PaintHair()
+    side.scalePick.paint()
 end
 
 function FreeHub:Open(id)
@@ -1606,6 +1941,7 @@ SLASH_FREEHUB2 = "/freehub"
 SlashCmdList.FREEHUB = function(msg)
     msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
     if msg == "setup" and FreeHubSetup and FreeHubSetup.Show then FreeHubSetup.Show() return end
+    if msg == "reset" then FreeHub:ResetWindow(); FreeHub:Open() return end
     if msg == "unlock" or msg == "lock" then
         local L = LibStub and LibStub("LibFreeLayout-1.0", true)
         if L and L.SetAllUnlocked then L:SetAllUnlocked(msg == "unlock") else print("|cffff8a3dFree Hub|r: no Free addon with movable frames is loaded.") end

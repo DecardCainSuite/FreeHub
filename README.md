@@ -1,7 +1,7 @@
 <p align="center"><img src="curseforge/images/FreeHub-logo-400.png" width="120" alt="Free Hub logo"></p>
 <h1 align="center">Free Hub</h1>
 <p align="center">All the Free addons in one window: options side by side, product pages with gallery, and a single minimap button.</p>
-<p align="center"><a href="https://www.curseforge.com/wow/addons/free-hub"><b>Download on CurseForge</b></a> · version <b>1.12.2</b> · WoW Forever (1.60.1) · <code>click the minimap button</code></p>
+<p align="center"><a href="https://www.curseforge.com/wow/addons/free-hub"><b>Download on CurseForge</b></a> · version <b>1.13.0</b> · WoW Forever (1.60.1) · <code>click the minimap button</code></p>
 
 ![Free Hub](curseforge/images/hub_1_banner.png)
 
@@ -27,7 +27,7 @@ Free Hub gathers every Free addon (Free Unit Frames, Free Bars, FreeSwing, Free 
 |---|---|
 | **Sidebar** | Installed addons first, then the ones you don't have yet, each with its state (Loaded, Disabled, Not loaded, Not installed) and version. |
 | **Options inside the hub** | Every installed Free addon opens its options right next to the sidebar. Their usual commands (`/fuf`, `/fb`, `/swing`, `/fmm`, `/fg`, `/flfg`) open the hub on the right page. |
-| **Resizable window** | Drag the bottom-right corner: the options spread out to use the room. It can also be made narrow: the arrow at the top of the sidebar keeps only the addon names, and a scroll bar appears when a page needs more room. The hub remembers its size and position. |
+| **Resizable window** | Drag the bottom-right corner to set the width and the height: the options spread out to use the room, and scroll when the window is narrow or low. **Scale**, at the bottom of the sidebar, makes the whole window smaller or larger (60 to 130 %). The arrow at the top of the sidebar keeps only the addon names. The hub remembers its size, scale and position, and always stays inside the screen. |
 | **Product pages** | Like CurseForge: icon, author, summary, tags, a description and a gallery you can open full size. Also available for addons you haven't installed yet. |
 | **Enable and reload** | Addon installed but disabled? One button enables it and reloads the UI. |
 | **CurseForge link** | Each page shows the addon's CurseForge address, ready to copy with Ctrl+C. |
