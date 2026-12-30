@@ -6,7 +6,12 @@
  },
  {
   "file": "images/hub_2.png",
-  "title": "Set up in three steps",
-  "text": "Pick the modules you want, place everything with the Free UI layout for your screen, then the game settings."
+  "title": "Set up in four steps",
+  "text": "Pick your modules, place everything for your screen, then the game settings and popups."
+ },
+ {
+  "file": "images/hub_3.png",
+  "title": "Product pages",
+  "text": "Icon, description, tags and gallery for every Free addon, even when it is not installed."
  }
 ]

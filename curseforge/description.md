@@ -11,7 +11,7 @@
 ## Gallery (title — description)
 
 1. `images/hub_1.png` — **Free Hub** — All the Free addons in one window: their options, one minimap button, a setup wizard and one unlock for every frame.
-2. `images/hub_2.png` — **Set up in three steps** — Pick the modules you want, place everything with the Free UI layout for your screen, then the game settings.
+2. `images/hub_2.png` — **Set up in four steps** — Pick your modules, place everything for your screen, then the game settings and popups.
 3. `images/hub_3_product.png` — **Product pages** — Icon, description, tags and gallery for every Free addon, even when it is not installed.
 4. `images/hub_4_minimap.png` — **One minimap button** — The Free addons share a single button instead of one each.
 
@@ -23,7 +23,7 @@
 
 **One window for all the Free addons.**
 
-Free Hub gathers every Free addon (Unit Frames, Bars, Nameplates, Chat, Bags, Tooltip, Data Bars, Minimap, Swing, Threat, Auras, Auction, LFG, Guild, QoL and Free UI) in a single window. A sidebar lists what you have and what you don't. Click an installed addon and its options open on the right, without juggling separate windows or commands.
+Free Hub gathers every Free addon (Unit Frames, Bars, Nameplates, Chat, Bags, Tooltip, Data Bars, Minimap, Swing, Threat, Auras, Auction, LFG, Guild, Rank, BiS, QoL, Bugs and Free UI) in a single window. A sidebar lists what you have and what you don't. Click an installed addon and its options open on the right, without juggling separate windows or commands.
 
 ## What it does
 
@@ -36,17 +36,19 @@ Free Hub gathers every Free addon (Unit Frames, Bars, Nameplates, Chat, Bags, To
 | **Product pages** | Like CurseForge: icon, author, summary, tags, a description and a gallery you can open full size. Also available for addons you haven't installed yet. |
 | **Enable and reload** | Addon installed but disabled? One button enables it and reloads the UI. |
 | **CurseForge link** | Each page shows the addon's CurseForge address, ready to copy with Ctrl+C. |
-| **Setup wizard** | Three steps at your first login (or from the sidebar): **Modules** to switch on or off, the **Free UI layout** placed for your screen size (pixel-perfect scale, chat in one window or side by side), and the **game settings** most players change, each with its current and recommended value. Apply and reload. |
+| **Setup wizard** | At your first login, or from the sidebar. With **Free UI** installed: the **modules** to switch on or off, the **Free UI layout** placed for your screen size, the **game settings** most players change, and the game's **popups** to hide. Without it: the interface scale, the game settings, the nameplates and the chat. Every setting shows its current and its recommended value, and nothing changes before you apply. |
 | **Unlock all frames** | One button at the bottom of the sidebar (or `/free unlock`, `/free lock`) puts every Free addon in move mode at once: unit frames, bars, swing timers, minimap, data bar, chat edit box, threat meter. Each addon keeps its own unlock too. |
 | **One minimap button** | The Free addons hide their own minimap buttons and share Free Hub's. Untick the option to get them back. |
 
-## Menu font without flicker
+## Menu font
 
-- The font chosen in *Menu font* (Expressway…) stays on every text, even when an addon repaints its options.
+- Pick the font of every options page in *Menu font*, and make it smaller or larger with − and +.
 
 ## Commands
 
 - `/free` or `/freehub` — open the hub
+- `/free setup` — open the setup wizard
+- `/free reset` — give the window its default size, scale and place
 - `/free unlock` / `/free lock` — move every Free frame, then lock them
 - Click the minimap button — open or close the hub
 
@@ -56,6 +58,8 @@ At the bottom of the sidebar:
 
 - **One minimap button (hide the addons' own)**
 - **Open product page first** — open on the addon's page instead of its options
+- **Menu font** — font and size of the options
+- **Scale** — size of the whole window, 60 to 130 %
 
 ## Notes
 

@@ -3,13 +3,13 @@
 <p align="center">All the Free addons in one window: options side by side, product pages with gallery, and a single minimap button.</p>
 <p align="center"><a href="https://www.curseforge.com/wow/addons/free-hub"><b>Download on CurseForge</b></a> · version <b>1.13.0</b> · WoW Forever (1.60.1) · <code>click the minimap button</code></p>
 
-![Free Hub](curseforge/images/hub_1_banner.png)
+![Free Hub](curseforge/images/hub_1.png)
 
 ## Screenshots
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="curseforge/images/hub_2_embedded.png" alt="Options in one window"><br><b>Options in one window</b><br><sub>Click an addon in the sidebar and its options open right inside the hub.</sub></td>
+<td width="50%" valign="top"><img src="curseforge/images/hub_2.png" alt="Setup wizard"><br><b>Set up in four steps</b><br><sub>Pick your modules, place everything for your screen, then the game settings and popups.</sub></td>
 <td width="50%" valign="top"><img src="curseforge/images/hub_3_product.png" alt="Product pages"><br><b>Product pages</b><br><sub>Icon, description, tags and gallery for every Free addon, even when it is not installed.</sub></td>
 </tr>
 <tr>
