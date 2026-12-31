@@ -2,6 +2,10 @@
 
 Newest first. Each release's notes come from `CHANGELOG.md` at the time it was published.
 
+## Free Hub 1.13.1
+
+- **New icons**: Free Hub and every addon of the Free suite have a new icon, one object each in the same colours, easier to tell apart in the sidebar and in the catalogue.
+
 ## Free Hub 1.13.0
 
 - **Height**: the bottom-right corner now changes the height too. When the window is low, the options and the addon list scroll, and the settings under the list fold behind one line.
