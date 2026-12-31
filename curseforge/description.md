@@ -21,49 +21,50 @@
 
 # Free Hub
 
-**One window for all the Free addons.**
+One window for the options of all my addons, and one minimap button instead of one for each.
 
-Free Hub gathers every Free addon (Unit Frames, Bars, Nameplates, Chat, Bags, Tooltip, Data Bars, Minimap, Swing, Threat, Auras, Auction, LFG, Guild, Rank, BiS, QoL, Bugs and Free UI) in a single window. A sidebar lists what you have and what you don't. Click an installed addon and its options open on the right, without juggling separate windows or commands.
+![Free Hub with the options of Free Bars](https://raw.githubusercontent.com/DecardCainSuite/FreeHub/main/curseforge/page/hub.webp)
 
-## What it does
+![Minimap buttons without and with Free Hub](https://raw.githubusercontent.com/DecardCainSuite/FreeHub/main/curseforge/page/minimap.webp)
 
-| Feature | Details |
-|---|---|
-| **Sidebar** | Installed addons first, then the ones you don't have yet, each with its state (Loaded, Disabled, Not loaded, Not installed) and version. |
-| **Options inside the hub** | Every installed Free addon opens its options right next to the sidebar. Their usual commands (`/fuf`, `/fb`, `/swing`, `/fmm`, `/fg`, `/flfg`) open the hub on the right page. |
-| **Search** | A box above the sidebar finds text in the options of the Free addons you have opened this session; a result opens the addon on that text. |
-| **Resizable window** | Drag the bottom-right corner to set the width and the height: the options spread out to use the room, and scroll when the window is narrow or low. **Scale**, at the bottom of the sidebar, makes the whole window smaller or larger (60 to 130 %). The arrow at the top of the sidebar keeps only the addon names. The hub remembers its size, scale and position, and always stays inside the screen. |
-| **Product pages** | Like CurseForge: icon, author, summary, tags, a description and a gallery you can open full size. Also available for addons you haven't installed yet. |
-| **Enable and reload** | Addon installed but disabled? One button enables it and reloads the UI. |
-| **CurseForge link** | Each page shows the addon's CurseForge address, ready to copy with Ctrl+C. |
-| **Setup wizard** | At your first login, or from the sidebar. With **Free UI** installed: the **modules** to switch on or off, the **Free UI layout** placed for your screen size, the **game settings** most players change, and the game's **popups** to hide. Without it: the interface scale, the game settings, the nameplates and the chat. Every setting shows its current and its recommended value, and nothing changes before you apply. |
-| **Unlock all frames** | One button at the bottom of the sidebar (or `/free unlock`, `/free lock`) puts every Free addon in move mode at once: unit frames, bars, swing timers, minimap, data bar, chat edit box, threat meter. Each addon keeps its own unlock too. |
-| **One minimap button** | The Free addons hide their own minimap buttons and share Free Hub's. Untick the option to get them back. |
+### What else it does
 
-## Menu font
+**Unlock everything at once.** `/free unlock` lets you move the frames of every addon together, `/free lock` when you are done.
 
-- Pick the font of every options page in *Menu font*, and make it smaller or larger with − and +.
+**Search.** Type a word to find an option in the addons you have opened.
 
-## Commands
+**First login.** A short setup shows a few game settings with their current and suggested values. Nothing changes until you apply it. With Free UI installed, it also places all your frames.
 
-- `/free` or `/freehub` — open the hub
-- `/free setup` — open the setup wizard
-- `/free reset` — give the window its default size, scale and place
-- `/free unlock` / `/free lock` — move every Free frame, then lock them
-- Click the minimap button — open or close the hub
+![Where the setup places everything](https://raw.githubusercontent.com/DecardCainSuite/FreeHub/main/curseforge/page/wizard.webp)
 
-## Options
+**See what the others do.** Addons you don't have yet get a page with a description and pictures.
 
-At the bottom of the sidebar:
+You can resize and scale the window. It closes when a fight starts and comes back after.
 
-- **One minimap button (hide the addons' own)**
-- **Open product page first** — open on the addon's page instead of its options
-- **Menu font** — font and size of the options
-- **Scale** — size of the whole window, 60 to 130 %
+Free Hub doesn't download or update anything, the CurseForge app does that. My addons also work without it.
 
-## Notes
+## What's new
 
-- Free Hub doesn't download or update anything: install the Free addons from CurseForge as usual.
-- Each Free addon still works on its own without Free Hub.
-- The hub closes when a fight starts and opens again on the same page when it ends.
-- Built for WoW Forever.
+**1.13.0**
+
+- Drag the corner to change the height as well as the width
+- Make the window smaller or larger, from 60 to 130%
+- It fits small screens from the first opening
+- `/free reset` puts it back to its default size
+
+**1.12.0**
+
+- The window can be half as wide as before, and the list can shrink to names only
+
+---
+
+Found a bug, or something missing? Tell me in the comments or on [GitHub](https://github.com/DecardCainSuite/FreeHub/issues).
+
+Most windows on this page are drawn from the addon's own code, with sample data.
+
+
+## Support my work
+
+I make these addons on my own and they are free. If they are useful to you and you want to help, thank you!
+
+[![Ko-fi](https://raw.githubusercontent.com/DecardCainSuite/FreeHub/main/curseforge/page/kofi.png)](https://ko-fi.com/decardcain)[![PayPal](https://raw.githubusercontent.com/DecardCainSuite/FreeHub/main/curseforge/page/paypal.png)](https://paypal.me/flocautank)
